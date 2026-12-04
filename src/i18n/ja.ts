@@ -1,7 +1,13 @@
-import type { Messages } from "./en";
+import { cadenceEnglish, customNodeEnglish, type Messages } from "./en";
 
 /** Japanese. */
 export const messages: Messages = {
+  ...customNodeEnglish,
+  ...cadenceEnglish,
+  "customNode.person": "人物",
+  "customNode.name": "氏名",
+  "customNode.age": "年齢",
+  "customNode.unknown": "不明なノードタイプ: {type}。メタデータは保持されます。",
   "app.name": "Archyne",
   "app.tagline": "ビジュアル図エディター",
   "app.loading": "図エンジンを読み込んでいます…",
@@ -162,7 +168,7 @@ export const messages: Messages = {
   "canvas.summary":
     "{kind}。ノード: {nodes}。グループ: {groups}。接続: {edges}。このキャンバスは視覚的です。アウトラインタブがすべてのノードと接続をテキストで一覧します。",
   "canvas.keyboardHelp":
-    "Tab キーでノード間を移動します。ノード上で C を押すと接続を開始し、別のノードで Enter を押すと確定、Escape で取り消します。Delete で選択中のノードを削除します。",
+    "Tab キーでノード間を移動します。ノード上で W を押すと接続を開始し、別のノードで Enter を押すと確定、Escape で取り消します。Delete で選択中のノードを削除します。",
   "canvas.connectStart": "{name} から接続中です。別のノードに移動して Enter を押してください。",
   "canvas.connectDone": "{from} を {to} に接続しました。",
   "canvas.connectCancelled": "接続を取り消しました。",

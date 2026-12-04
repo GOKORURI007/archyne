@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { type NodeProps } from "@xyflow/react";
 import { C4_TAGS, type JunctionNode, type ServiceNode } from "../model/types";
+import { nodeOutline } from "../model/nodeStyle";
 import { ARCH_ICON_SIZE } from "../render/glyphSizes";
 import { getIconHtml } from "../icons";
 import { NodeResize } from "./NodeResize";
@@ -50,8 +51,9 @@ export function ServiceNodeView({ id, data, selected }: NodeProps<ServiceNode>) 
     <div
       className={
         `service-node${selected ? " selected" : ""}${sized ? " sized" : ""}` +
-        (data.style?.look === "icon" ? " bare" : "")
+        (data.style?.look === "icon" && !nodeOutline(data) ? " bare" : "")
       }
+      data-native-outline={nodeOutline(data)}
       onDoubleClick={rename.begin}
     >
       <NodeResize id={id} visible={selected} />
@@ -84,6 +86,7 @@ export function C4NodeView({ id, data, selected }: NodeProps<import("../model/ty
   return (
     <div
       className={`c4-node${external ? " external" : ""}${person ? " person" : ""}${selected ? " selected" : ""}${sized ? " sized" : ""}`}
+      data-native-outline={nodeOutline(data)}
       onDoubleClick={rename.begin}
     >
       <NodeResize id={id} visible={selected} />

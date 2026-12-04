@@ -22,7 +22,8 @@ import { t } from "../i18n";
  * Folded, not hidden. The file is the source of truth and the panel shows the
  * file; a section you can open is a section you can check.
  */
-const META = /^%%\s*graph:([A-Za-z]+)/;
+// Custom node records are intentionally edited by hand.
+const META = /^%%\s*graph:(?!(?:custom-node|node-type)(?:\s|$))([A-Za-z]+)/;
 
 interface MetaRun {
   from: number;

@@ -90,8 +90,8 @@ function getElk() {
  *
  * A *style* is not a *direction*: `flowchart LR` is Mermaid's own syntax and
  * belongs to the document, and Mermaid has nothing to say about arrangement.
- * So this is chosen when the rearranging is asked for and is not remembered —
- * what the file keeps is the positions it produced, exactly as before.
+ * The toolbar can remember a choice for the next action, but the file only
+ * keeps the positions the arrangement produced.
  */
 export const LAYOUT_STYLES = ["layered", "bands", "rectpacking", "mrtree", "force"] as const;
 

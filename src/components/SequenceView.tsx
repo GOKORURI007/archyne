@@ -8,6 +8,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import type { FlowEdge, ParticipantNode } from "../model/types";
+import { nodeOutline } from "../model/nodeStyle";
 import { ActorGlyph } from "./ActorGlyph";
 import { useRename } from "./useRename";
 import { useGraphStore } from "../store";
@@ -27,6 +28,7 @@ export function ParticipantNodeView({ id, data, selected }: NodeProps<Participan
     <div className="participant-node">
       <div
         className={`participant-head ${data.ptype}${selected ? " selected" : ""}`}
+        data-native-outline={nodeOutline(data)}
         onDoubleClick={rename.begin}
       >
         {data.ptype === "actor" && <ActorGlyph />}

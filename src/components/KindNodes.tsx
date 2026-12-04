@@ -7,7 +7,14 @@ import { useSized } from "./useSized";
 
 import { SideHandles } from "./SideHandles";
 import { useRename } from "./useRename";
-import { boxStyleOf, labelStyleOf, readableLabel, styleProps } from "../model/nodeStyle";
+import {
+  boxStyleOf,
+  labelStyleOf,
+  nodeOutline,
+  readableLabel,
+  styleProps,
+  type NativeOutline,
+} from "../model/nodeStyle";
 import { edgeColors, useThemeStore } from "../theme";
 import { useGraphStore } from "../store";
 import { markerDefs } from "../render/markers";
@@ -60,6 +67,7 @@ function NormalState({
       className="state-node"
       selected={selected}
       styles={data.styles}
+      outline={nodeOutline(data)}
       onDoubleClick={rename.begin}
     >
       {rename.editing ? rename.field : <Label text={data.label} />}
@@ -80,6 +88,7 @@ function SizedBox({
   children,
   onDoubleClick,
   styles,
+  outline,
 }: {
   id: string;
   className: string;
@@ -88,11 +97,13 @@ function SizedBox({
   onDoubleClick?: (e: React.MouseEvent) => void;
   /** The node's own `style` declarations, as far as they can be drawn. */
   styles?: string[];
+  outline?: NativeOutline;
 }) {
   const sized = useSized(id);
   return (
     <div
       className={`${className}${selected ? " selected" : ""}${sized ? " sized" : ""}`}
+      data-native-outline={outline}
       style={boxStyleOf(readableLabel(styleProps(styles ?? [])))}
       onDoubleClick={onDoubleClick}
     >
@@ -107,7 +118,13 @@ export function EntityNodeView({ id, data, selected }: NodeProps<EntityNode>) {
   // own, and the inspector is where those are edited.
   const rename = useRename(id, data.label, { multiline: true });
   return (
-    <SizedBox id={id} className="table-node" selected={selected} styles={data.styles}>
+    <SizedBox
+      id={id}
+      className="table-node"
+      selected={selected}
+      styles={data.styles}
+      outline={nodeOutline(data)}
+    >
       <div className="table-title" onDoubleClick={rename.begin}>
         {rename.editing ? rename.field : <Label text={data.label} />}
       </div>
@@ -132,7 +149,13 @@ export function ClassNodeView({ id, data, selected }: NodeProps<ClassNode>) {
   // syntax the inspector's textarea already takes.
   const rename = useRename(id, data.label, { multiline: true });
   return (
-    <SizedBox id={id} className="table-node" selected={selected} styles={data.styles}>
+    <SizedBox
+      id={id}
+      className="table-node"
+      selected={selected}
+      styles={data.styles}
+      outline={nodeOutline(data)}
+    >
       <div className="table-title" onDoubleClick={rename.begin}>
         {(data.annotations ?? []).map((a) => (
           <div key={a} className="class-annotation">
@@ -188,7 +211,13 @@ export function RequirementNodeView({ id, data, selected }: NodeProps<Requiremen
     ...(data.styles ?? []),
   ];
   return (
-    <SizedBox id={id} className="table-node" selected={selected} styles={styles}>
+    <SizedBox
+      id={id}
+      className="table-node"
+      selected={selected}
+      styles={styles}
+      outline={nodeOutline(data)}
+    >
       <div className="table-title" onDoubleClick={rename.begin}>
         <div className="class-annotation">«{data.reqType}»</div>
         {rename.editing ? rename.field : <Label text={data.label} />}

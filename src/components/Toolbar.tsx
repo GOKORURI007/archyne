@@ -20,7 +20,7 @@ import { AboutDialog } from "./AboutDialog";
 import { TemplateDialog } from "./TemplateDialog";
 import { PendingImport } from "./ImportDialog";
 import { MenuButton, MenuItem } from "./MenuButton";
-import { LayoutPreview } from "./LayoutPreview";
+import { runCurrentArrangement, useCadenceArrangement } from "./cadenceArrangement";
 import type { DiagramKind, Direction } from "../model/types";
 import type { Arrangement } from "../layout/autoLayout";
 
@@ -46,8 +46,8 @@ export function Toolbar() {
   const kind = useGraphStore((s) => s.kind);
   const unsupported = useGraphStore((s) => s.unsupported);
   const setDirection = useGraphStore((s) => s.setDirection);
-  const runAutoLayout = useGraphStore((s) => s.runAutoLayout);
-  const lastArranged = useGraphStore((s) => s.lastArranged);
+  const cannotArrange = useGraphStore((s) => s.arranging || s.parseError !== null);
+  const arrangement = useCadenceArrangement((s) => s.arrangement);
   const undo = useGraphStore((s) => s.undo);
   const redo = useGraphStore((s) => s.redo);
   const canUndo = useGraphStore((s) => s.canUndo);
@@ -147,16 +147,8 @@ export function Toolbar() {
       </select>
     ) : null;
 
-  /**
-   * The arrangements, in the order they are offered.
-   *
-   * A menu rather than a second dropdown beside the direction: the direction
-   * is a property of the document that Mermaid itself writes down, and this is
-   * an action you ask for once. What the file ends up holding is the positions
-   * it produced — the choice itself is carried only until the next rearrange,
-   * in `lastArranged`, and the menu ticks whichever item now sits on the
-   * canvas, which is also how `auto` shows which arrangement won.
-   */
+  // Choosing a method is a toolbar preference, separate from the layout
+  // already applied to the document. Keep Automatic selected when it picks a winner.
   const layoutStyles = [
     ["auto", "toolbar.layoutAuto", "toolbar.layoutAutoHint"],
     ["layered", "toolbar.layoutLayered", "toolbar.layoutLayeredHint"],
@@ -165,45 +157,25 @@ export function Toolbar() {
     ["mrtree", "toolbar.layoutTree", "toolbar.layoutTreeHint"],
     ["force", "toolbar.layoutOrganic", "toolbar.layoutOrganicHint"],
   ] as const;
-
-  /**
-   * Which arrangement the pointer is over, so the panel can show what it does.
-   *
-   * A name alone does not tell you what "Banded" will do to your diagram, and
-   * the only way to find out was to press it and undo. The picture is the
-   * answer to a question asked in half a second, so it is a drawing of the
-   * shape rather than a rendering of the open document — see `LayoutPreview`.
-   */
-  const [pointedAt, setPointedAt] = useState<Arrangement | null>(null);
-  const pointedHint = layoutStyles.find(([s]) => s === pointedAt);
-
-  const autoLayoutButton = !unsupported ? (
-    <MenuButton
-      label={t("toolbar.autoLayout")}
-      className="layout-menu"
-      trigger={t("toolbar.autoLayout")}
-    >
-      <>
-        <div className="menu-heading">{t("toolbar.layoutAs")}</div>
+  const selectedLayout = layoutStyles.find(([style]) => style === arrangement);
+  const arrangementSelect =
+    !unsupported && kind !== "sequence" ? (
+      <select
+        className="tb-compact"
+        value={arrangement}
+        title={selectedLayout ? t(selectedLayout[2]) : t("toolbar.layoutAs")}
+        aria-label={t("toolbar.layoutAs")}
+        onChange={(e) =>
+          useCadenceArrangement.setState({ arrangement: e.target.value as Arrangement })
+        }
+      >
         {layoutStyles.map(([style, key]) => (
-          <MenuItem
-            key={style}
-            onSelect={() => void runAutoLayout(style)}
-            onPointAt={() => setPointedAt(style)}
-            current={lastArranged === style}
-          >
+          <option key={style} value={style}>
             {t(key)}
-          </MenuItem>
+          </option>
         ))}
-        {pointedHint && (
-          <div className="layout-hint">
-            <LayoutPreview style={pointedHint[0]} />
-            <p>{t(pointedHint[2])}</p>
-          </div>
-        )}
-      </>
-    </MenuButton>
-  ) : null;
+      </select>
+    ) : null;
 
   // Hidden rather than disabled: a greyed-out Save invites you to work out
   // why, and the answer — the host has it — is not something a tooltip is
@@ -292,7 +264,12 @@ export function Toolbar() {
           <span aria-hidden="true">↷</span>
         </button>
         {!narrow && directionSelect}
-        {!narrow && autoLayoutButton}
+        {!narrow && arrangementSelect}
+        {!narrow && !unsupported && (
+          <button type="button" onClick={runCurrentArrangement} disabled={cannotArrange}>
+            {t("toolbar.autoLayout")}
+          </button>
+        )}
       </div>
 
       {/* The document itself. */}
@@ -331,33 +308,27 @@ export function Toolbar() {
               )}
               <MenuItem onSelect={() => void open("import")()}>{t("toolbar.import")}</MenuItem>
               {!hosted && <MenuItem onSelect={runSave(saveFile)}>{t("toolbar.save")}</MenuItem>}
-              {/* Flattened rather than nested: a menu inside a menu is a
-                  panel that opens behind the one that opened it. On a phone
-                  the arrangements are simply items in this list. */}
-              {autoLayoutButton && (
-                <>
-                  <div className="menu-heading">{t("toolbar.layoutAs")}</div>
-                  {layoutStyles.map(([style, key]) => (
-                    <MenuItem
-                      key={style}
-                      onSelect={() => void runAutoLayout(style)}
-                      current={lastArranged === style}
-                    >
-                      {t(key)}
-                    </MenuItem>
-                  ))}
-                </>
+              {directionSelect && (
+                <label className="menu-field">
+                  {t("toolbar.direction")}
+                  {directionSelect}
+                </label>
+              )}
+              {arrangementSelect && (
+                <label className="menu-field">
+                  {t("toolbar.layoutAs")}
+                  {arrangementSelect}
+                </label>
+              )}
+              {!unsupported && (
+                <MenuItem disabled={cannotArrange} onSelect={runCurrentArrangement}>
+                  {t("toolbar.autoLayout")}
+                </MenuItem>
               )}
               {!hosted && (
                 <label className="menu-field">
                   {t("toolbar.newDiagram")}
                   {newDiagramSelect}
-                </label>
-              )}
-              {directionSelect && (
-                <label className="menu-field">
-                  {t("toolbar.direction")}
-                  {directionSelect}
                 </label>
               )}
               <div className="menu-separator" />

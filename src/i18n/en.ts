@@ -6,7 +6,125 @@
  * Keys are `area.thing`. Placeholders use `{name}` and are substituted by
  * `t()`; keep them identical across locales.
  */
+export const customNodeEnglish = {
+  "customNode.library": "Custom nodes",
+  "customNode.libraryEmpty": "Create a custom node type here.",
+  "customNode.libraryHint": "Click to add a node, or drag it onto the canvas.",
+  "customNode.addNamed": "Add {name} node",
+  "customNode.editNamed": "Edit {name} type",
+  "customNode.defaultShape": "Default shape",
+  "customNode.shapeHint":
+    "Used for new nodes from the left sidebar. Existing nodes keep their own shape.",
+  "customNode.definitionHint": "Saved with this diagram and shown in its left sidebar.",
+  "customNode.batchTitle": "Apply type to selection",
+  "customNode.nodeShape": "Node shape",
+  "customNode.nativeShape": "Diagram default",
+  "customNode.rectangle": "Rectangle",
+  "customNode.capsule": "Large rounded corners",
+  "customNode.presetHint":
+    "Applies to new nodes from the sidebar. This option is written into the Mermaid node.",
+  "customNode.icon.server": "Server",
+  "customNode.icon.database": "Database",
+  "customNode.icon.disk": "Disk",
+  "customNode.icon.cloud": "Cloud",
+  "customNode.icon.internet": "Internet",
+  "customNode.fork": "Fork",
+  "customNode.join": "Join",
+  "customNode.markerDirection":
+    "Start can only have outgoing transitions, and End only incoming transitions.",
+  "customNode.markerScope": "Connect a Start or End marker within its own composite state.",
+  "customNode.markerHint":
+    "There is one Start and one End in a state scope. The marker is saved in the diagram and appears in standard Mermaid once connected.",
+  "customNode.markerExists":
+    "Each scope has one Start and one End. Selected the existing marker.",
+  "customNode.markerIdTaken":
+    "The identifier {id} is used by a named state. Rename that state before adding this marker.",
+  "customNode.nativeShapeHint":
+    "Applies to new nodes from the sidebar. The outline does not change the underlying Mermaid node.",
+  "customNode.batchEligible": "Eligible untyped nodes: {n}",
+  "customNode.batchNone": "No eligible untyped nodes selected.",
+  "customNode.batchPreserve": "Nodes that already have a type keep their type and values.",
+  "customNode.batchApply": "Apply to eligible nodes",
+  "customNode.batchApplied": "Nodes updated: {n}",
+  "customNode.drawer": "Node fields",
+  "customNode.drawerHint": "Select one or more nodes to edit or apply a custom type.",
+  "compatible.needsConfig": "Set Base URL and Model ID to start.",
+  "compatible.engine": "OpenAI-compatible",
+  "compatible.settings": "OpenAI-compatible settings",
+  "compatible.hostedNotice":
+    "The browser sends requests directly to your HTTPS API. The API must allow this site via CORS. The key is not saved.",
+  "compatible.hostedInvalidUrl": "Enter an HTTPS Base URL or Chat Completions endpoint.",
+  "compatible.notice":
+    "Generate sends the prompt and diagram to the configured API. The key is kept only in this open page. Use the local Archyne launcher.",
+  "compatible.invalidUrl":
+    "Use HTTPS, or HTTP on loopback. Use a base path such as /v1, or the full chat/completions endpoint.",
+  "compatible.thinking": "Thinking",
+  "compatible.default": "Service default",
+  "compatible.on": "On",
+  "compatible.off": "Off",
+  "compatible.dialect": "Thinking parameter format",
+  "compatible.effort": "Reasoning effort",
+  "compatible.stream": "Stream output",
+  "compatible.compatHint":
+    "Model support varies. If your API rejects optional parameters, use Service default. Turn off streaming for APIs that only return JSON.",
+  "customNode.section": "Custom node",
+  "customNode.newType": "New node type",
+  "customNode.editType": "Edit node type",
+  "customNode.typeName": "Type name",
+  "customNode.field": "Field {n}",
+  "customNode.fieldLabel": "Field label",
+  "customNode.fieldKey": "Field key",
+  "customNode.fieldKind": "Field type",
+  "customNode.kind.text": "Text",
+  "customNode.kind.integer": "Integer",
+  "customNode.kind.boolean": "Checkbox",
+  "customNode.removeField": "Remove field",
+  "customNode.addField": "Add field",
+  "customNode.saveType": "Save type",
+  "customNode.cancel": "Cancel",
+  "customNode.validation":
+    "Use a type name and a label for each field. Field keys must be unique and start with an ASCII letter.",
+  "customNode.conflict":
+    "The source changed or has an error. Close this editor and reopen it before saving.",
+  "customNode.useType": "Apply node type",
+  "customNode.choose": "Choose a type",
+} as const;
+
+export const cadenceEnglish = {
+  "cadence.place": "Click to place the node · Esc cancels",
+  "cadence.wireStart": "Click a start node, then an end node · Esc cancels",
+  "cadence.wireEnd": "Connecting from {name}. Click the target, or Tab to it and press Enter.",
+  "cadence.wireRejected":
+    "These endpoints cannot be connected. Choose a different target or press Esc.",
+  "cadence.pickProperties": "Click a node or edge to open its properties · Esc cancels",
+  "cadence.pickCopy": "Click a node to copy it · Esc cancels",
+  "cadence.dropCopy": "Click to place the copy · Esc cancels",
+  "cadence.pickMove": "Click a node to pick it up · Esc cancels",
+  "cadence.dropMove": "Click to place the selection · Esc cancels",
+  "cadence.copyRejected":
+    "This selection contains nodes that can’t be copied this way. Nothing was copied.",
+  "cadence.notPlaced": "Nothing was changed.",
+  "cadence.cancelled": "Command cancelled.",
+  "cadence.sequenceCopy": "Point-and-place copy is not available for sequence diagrams.",
+  "cadence.pickerTitle": "Insert node",
+  "cadence.pickerSearch": "Search node types and icons…",
+  "cadence.pickerHint": "↑ / ↓ Select · Enter Choose · Esc Cancel",
+  "cadence.pickerSearching": "Searching icons…",
+  "cadence.shortcutInsert": "Insert a node from the picker",
+  "cadence.shortcutProperties": "Focus node or edge properties",
+  "cadence.shortcutFit": "Fit the whole drawing",
+  "cadence.shortcutCopy": "Pick and place a copy",
+  "cadence.shortcutMove": "Pick up and place the selection",
+  "cadence.shortcutLayout": "Run the selected auto-layout",
+} as const;
+
 export const en = {
+  ...cadenceEnglish,
+  ...customNodeEnglish,
+  "customNode.person": "Person",
+  "customNode.name": "Name",
+  "customNode.age": "Age",
+  "customNode.unknown": "Unknown node type: {type}. Metadata is retained.",
   "app.name": "Archyne",
   "app.tagline": "visual diagram editor",
   "app.loading": "loading diagram engine…",
@@ -168,7 +286,7 @@ export const en = {
   "canvas.summary":
     "{kind}. Nodes: {nodes}. Groups: {groups}. Connections: {edges}. This canvas is visual; the Outline tab lists every node and its connections as text.",
   "canvas.keyboardHelp":
-    "Press Tab to move between nodes. Press C on a node to start a connection, then Enter on another node to complete it, or Escape to cancel. Press Delete to remove the selected node.",
+    "Press Tab to move between nodes. Press W on a focused node to start a connection, then Enter on another node to complete it, or Escape to cancel. Press Delete to remove the selected node.",
   "canvas.connectStart": "Connecting from {name}. Move to another node and press Enter.",
   "canvas.connectDone": "Connected {from} to {to}.",
   "canvas.connectCancelled": "Connection cancelled.",
@@ -472,7 +590,7 @@ export const en = {
   "shortcuts.view": "View",
   "shortcuts.selectAll": "Select all",
   "shortcuts.nextNode": "Move between nodes",
-  "shortcuts.connect": "Start a connection from the focused node",
+  "shortcuts.connect": "Connect nodes (click endpoints or use the keyboard)",
   "shortcuts.completeConnect": "Complete the connection",
   "shortcuts.labelBreak": "Line break, while renaming a node",
   "shortcuts.cancel": "Cancel",

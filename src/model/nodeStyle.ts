@@ -34,10 +34,29 @@ export const SERVICE_LOOKS: NodeLook[] = ["boxed", "icon"];
 /** What a container may be: the dashed default, a solid frame, or a hairline. */
 export const GROUP_LOOKS: NodeLook[] = ["boxed", "solid", "plain"];
 
+/** These outlines leave space for native labels, member tables and glyphs. */
+export const NATIVE_OUTLINES = ["square", "round", "stadium"] as const;
+export type NativeOutline = (typeof NATIVE_OUTLINES)[number];
+
+export function isNativeOutline(value: unknown): value is NativeOutline {
+  return (NATIVE_OUTLINES as readonly unknown[]).includes(value);
+}
+
+/** Shared with the CSS border radius; leave ordinary diagrams unchanged. */
+export function nativeOutlineRadius(value: NativeOutline | undefined, fallback: number) {
+  return value === "square" ? 0 : value === "round" ? 10 : value === "stadium" ? 22 : fallback;
+}
+
+export function nodeOutline(data: Record<string, unknown>): NativeOutline | undefined {
+  const outline = (data.style as NodeStyle | undefined)?.outline;
+  return isNativeOutline(outline) ? outline : undefined;
+}
+
 /** The presentation of one node. Every field is optional and defaults out. */
 export interface NodeStyle {
   /** Omitted when boxed, which is what a node is unless told otherwise. */
   look?: NodeLook;
+  outline?: NativeOutline;
 }
 
 export type NodeStyleMap = Record<string, NodeStyle>;
@@ -49,7 +68,7 @@ const isLook = (v: unknown): v is NodeLook =>
 
 /** Nothing worth writing down: the node looks as it would anyway. */
 export function isPlainNode(style: NodeStyle | undefined): boolean {
-  return !style?.look || style.look === "boxed";
+  return (!style?.look || style.look === "boxed") && !style?.outline;
 }
 
 export function readNodeStyles(code: string): NodeStyleMap | null {
@@ -60,8 +79,11 @@ export function readNodeStyles(code: string): NodeStyleMap | null {
     const out: NodeStyleMap = {};
     for (const [id, value] of Object.entries(raw)) {
       if (typeof value !== "object" || value === null) continue;
-      const look = (value as { look?: unknown }).look;
-      if (isLook(look) && look !== "boxed") out[id] = { look };
+      const { look, outline } = value as { look?: unknown; outline?: unknown };
+      const style: NodeStyle = {};
+      if (isLook(look) && look !== "boxed") style.look = look;
+      if (isNativeOutline(outline)) style.outline = outline;
+      if (!isPlainNode(style)) out[id] = style;
     }
     return out;
   } catch {
@@ -74,9 +96,15 @@ export function stripNodeStyles(code: string): string {
 }
 
 export function nodeStylesLine(map: NodeStyleMap): string {
-  const written: Record<string, { look: NodeLook }> = {};
+  const written: NodeStyleMap = {};
   for (const [id, style] of Object.entries(map)) {
-    if (!isPlainNode(style)) written[id] = { look: style.look! };
+    if (!isPlainNode(style)) {
+      const { look, outline } = style;
+      written[id] = {
+        ...(look && look !== "boxed" ? { look } : {}),
+        ...(isNativeOutline(outline) ? { outline } : {}),
+      };
+    }
   }
   return `%% graph:nodes ${JSON.stringify(written)}`;
 }

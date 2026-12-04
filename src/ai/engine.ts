@@ -1,3 +1,9 @@
+import {
+  compatibleEndpoint,
+  DEFAULT_COMPATIBLE,
+  directCompatible,
+  type CompatibleSettings,
+} from "./compatible";
 import { create } from "zustand";
 import { useI18n } from "../i18n";
 import { hostAi } from "./hostBridge";
@@ -29,7 +35,7 @@ import type { VaultKind } from "./host/vault";
  * read from instead of being kept on this computer (AUTH.local.md, phase 5).
  * To the host they are connections too, with protocol `vault`.
  */
-export type AiEngine = "browser" | "server" | "remote";
+export type AiEngine = "browser" | "server" | "remote" | "compatible";
 
 const STORAGE_KEY = "graph:ai-engine";
 
@@ -39,6 +45,7 @@ export const LOCAL_CONNECTION_ID = "local";
 interface Stored {
   engine?: AiEngine;
   server?: Partial<ServerSettings>;
+  compatible?: Partial<Omit<CompatibleSettings, "apiKey">>;
   connections?: Connection[];
   connectionId?: string | null;
   vaults?: Connection[];
@@ -47,6 +54,8 @@ interface Stored {
 interface EngineState {
   engine: AiEngine;
   server: ServerSettings;
+  compatible: CompatibleSettings;
+  setCompatible: (patch: Partial<CompatibleSettings>) => void;
   connections: Connection[];
   connectionId: string | null;
   setEngine: (engine: AiEngine) => void;
@@ -66,12 +75,22 @@ interface EngineState {
 
 /** Whether this build carries an engine of its own for the `browser` choice. */
 export function browserEngineAvailable(): boolean {
-  return aiMode() !== "off";
+  return !directCompatible && aiMode() !== "off";
 }
 
 /** Whether a host can carry remote services (desktop, VS Code). */
 export function remoteEngineAvailable(): boolean {
   return hostAi() !== null;
+}
+
+export function compatibleEngineAvailable(): boolean {
+  return (
+    !hostAi() &&
+    typeof location !== "undefined" &&
+    (directCompatible ||
+      (location.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)))
+  );
 }
 
 function load(): Stored {
@@ -96,7 +115,9 @@ export function initialEngine(
   remoteAvailable = false,
 ): AiEngine {
   if (stored.engine === "server") return "server";
+  if (stored.engine === "compatible" && compatibleEngineAvailable()) return "compatible";
   if (stored.engine === "remote" && remoteAvailable) return "remote";
+  if (directCompatible && compatibleEngineAvailable()) return "compatible";
   return browserAvailable ? "browser" : "server";
 }
 
@@ -137,11 +158,26 @@ const stored = load();
 
 export const useAiEngine = create<EngineState>((set, get) => {
   const persist = () => {
-    const { engine, server, connections, connectionId, vaults } = get();
+    const { engine, server, compatible, connections, connectionId, vaults } = get();
+    const { baseUrl, model, thinking, effort, dialect, stream } = compatible;
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ engine, server, connections, connectionId, vaults }),
+        JSON.stringify({
+          engine,
+          server,
+          connections,
+          connectionId,
+          vaults,
+          compatible: {
+            baseUrl: compatibleEndpoint(baseUrl) ? baseUrl : "",
+            model,
+            thinking,
+            effort,
+            dialect,
+            stream,
+          },
+        }),
       );
     } catch {
       // Storage unavailable; the choice still holds for this session.
@@ -159,6 +195,7 @@ export const useAiEngine = create<EngineState>((set, get) => {
     vaults,
     engine: initialEngine(stored, browserEngineAvailable(), remoteEngineAvailable()),
     server: { ...DEFAULT_SERVER, ...stored.server },
+    compatible: { ...DEFAULT_COMPATIBLE, ...stored.compatible, apiKey: "" },
     connections,
     connectionId:
       stored.connectionId && connections.some((c) => c.id === stored.connectionId)
@@ -171,7 +208,14 @@ export const useAiEngine = create<EngineState>((set, get) => {
     setEngine: (engine) => {
       if (engine === "browser" && !browserEngineAvailable()) return;
       if (engine === "remote" && !remoteEngineAvailable()) return;
+      if (engine === "compatible" && !compatibleEngineAvailable()) return;
       set({ engine });
+      persist();
+    },
+    setCompatible: (patch) => {
+      const current = get().compatible;
+      const changedEndpoint = patch.baseUrl !== undefined && patch.baseUrl !== current.baseUrl;
+      set({ compatible: { ...current, ...(changedEndpoint ? { apiKey: "" } : {}), ...patch } });
       persist();
     },
     setServer: (patch) => {

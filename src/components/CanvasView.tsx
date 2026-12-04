@@ -28,7 +28,8 @@ import { C4NodeView, JunctionNodeView, ServiceNodeView } from "./ArchView";
 import { RoutedEdge } from "./RoutedEdge";
 import { NoteNodeView } from "./NoteNode";
 import { SequenceOverlay } from "./SequenceOverlay";
-import { useKeyboardConnect } from "./useKeyboardConnect";
+import { useCadenceCanvas } from "./useCadenceCanvas";
+import { CadenceNodePicker } from "./CadenceNodePicker";
 import { useDragGuides } from "./useDragGuides";
 import { useCoarsePointer } from "./useMediaQuery";
 import { GuideLines } from "./GuideLines";
@@ -165,7 +166,7 @@ export function CanvasView() {
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, [screenToFlowPosition]);
-  const connect = useKeyboardConnect();
+  const cadence = useCadenceCanvas();
   /**
    * Whether a connection is being dragged, so the canvas can show every
    * node's connection points while it is.
@@ -216,17 +217,17 @@ export function CanvasView() {
   const layered = useMemo(() => stacked(nodes, edges), [nodes, edges]);
   const flowNodes = useMemo(() => {
     const changed = new Set(aiHighlight?.nodes ?? []);
-    if (!connect.source && changed.size === 0) return layered.nodes;
+    if (!cadence.source && changed.size === 0) return layered.nodes;
     return layered.nodes.map((n) => {
       const extra = [
-        n.id === connect.source ? "connect-source" : "",
+        n.id === cadence.source ? "connect-source" : "",
         changed.has(n.id) ? "ai-changed" : "",
       ]
         .filter(Boolean)
         .join(" ");
       return extra ? { ...n, className: `${n.className ?? ""} ${extra}`.trim() } : n;
     });
-  }, [layered, connect.source, aiHighlight]);
+  }, [layered, cadence.source, aiHighlight]);
   const flowEdges = useMemo(() => {
     const changed = new Set((aiHighlight?.edges ?? []).map(([a, b]) => `${a}\u0000${b}`));
     if (changed.size === 0) return layered.edges;
@@ -253,6 +254,9 @@ export function CanvasView() {
 
   return (
     <main
+      ref={cadence.root}
+      {...cadence.handlers}
+      data-cadence-mode={cadence.mode?.kind}
       className={`canvas-wrap${connecting || reconnecting ? " connecting" : ""}${panning ? " panning" : ""}`}
       /* A diagram's own accessible title names the region when the author
          gave one — "Payment flow — diagram canvas" rather than the same
@@ -406,6 +410,33 @@ export function CanvasView() {
         </Controls>
         <MiniMap pannable zoomable style={MINIMAP_SIZE} />
       </ReactFlow>
+      {cadence.mode?.kind === "picker" && (
+        <CadenceNodePicker onChoose={cadence.choose} onClose={cadence.cancel} />
+      )}
+      {(cadence.wire || cadence.ghosts.length > 0) && (
+        <svg className="cadence-ghost-layer" aria-hidden="true">
+          {cadence.wire && (
+            <path
+              d={`M${cadence.wire.from.x},${cadence.wire.from.y} L${cadence.wire.to.x},${cadence.wire.to.y}`}
+            />
+          )}
+          {cadence.ghosts.map(({ id, ...box }) => (
+            <rect key={id} {...box} rx="4" />
+          ))}
+        </svg>
+      )}
+      {cadence.stamp && (
+        <div
+          className="cadence-stamp"
+          aria-hidden="true"
+          style={{ left: cadence.stamp.x, top: cadence.stamp.y }}
+        >
+          {cadence.stamp.label}
+        </div>
+      )}
+      {cadence.mode && cadence.mode.kind !== "picker" && cadence.message && (
+        <div className="cadence-mode-hint">{cadence.message}</div>
+      )}
       {menu && (
         <ContextMenu menu={menu} onClose={() => setMenu(null)} onCropImage={setCropping} />
       )}
@@ -459,7 +490,7 @@ export function CanvasView() {
       </p>
       <p className="visually-hidden">{t("canvas.keyboardHelp")}</p>
       <p className="visually-hidden" role="status" aria-atomic="true">
-        {connect.message}
+        {cadence.message}
       </p>
     </main>
   );

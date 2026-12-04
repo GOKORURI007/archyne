@@ -18,12 +18,83 @@ interface DocRelation {
 }
 type DocStmt = DocState | DocRelation | { stmt: string };
 
+export type StateMarkerRole = "start" | "end";
+
+export function isStateMarker(node: AnyNode | undefined): node is StateNode & {
+  data: StateNode["data"] & { stateType: StateMarkerRole };
+} {
+  return (
+    node?.type === "state" && (node.data.stateType === "start" || node.data.stateType === "end")
+  );
+}
+
+/** Mermaid's [*] has one stable id per direction and composite state. */
+export function stateMarkerId(role: StateMarkerRole, parentId?: string): string {
+  return (parentId ?? "root") + "_" + role;
+}
+
+const MARKER_LINE = /^[\t ]*%%[\t ]*graph:state-markers[\t ]+([^\r\n]*)/m;
+
+/** Keep unconnected [*] markers in the editor without inventing Mermaid transitions. */
+function restoreStateMarkers(code: string, nodes: AnyNode[], byId: Map<string, AnyNode>) {
+  const line = MARKER_LINE.exec(code);
+  if (!line) return;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(line[1]);
+  } catch {
+    return;
+  }
+  if (!Array.isArray(entries)) return;
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const { role, parentId } = entry as { role?: unknown; parentId?: unknown };
+    if (role !== "start" && role !== "end") continue;
+    if (
+      parentId !== undefined &&
+      (typeof parentId !== "string" || byId.get(parentId)?.type !== "group")
+    )
+      continue;
+    const id = stateMarkerId(role, parentId);
+    if (byId.has(id)) continue;
+    const marker: StateNode = {
+      type: "state",
+      id,
+      position: { x: 0, y: 0 },
+      ...(parentId !== undefined ? { parentId } : {}),
+      data: { label: id, stateType: role, direction: "TB" },
+    };
+    byId.set(id, marker);
+    nodes.push(marker);
+  }
+}
+
+export function stateMarkerConnectionIssue(
+  source: AnyNode | undefined,
+  target: AnyNode | undefined,
+): "direction" | "scope" | undefined {
+  if (
+    (isStateMarker(source) && source.data.stateType === "end") ||
+    (isStateMarker(target) && target.data.stateType === "start")
+  )
+    return "direction";
+  if (
+    (isStateMarker(source) || isStateMarker(target)) &&
+    source?.parentId !== target?.parentId
+  ) {
+    return "scope";
+  }
+}
+
 /**
  * The state db's getStates/getRelations only cover the root scope — states
  * and transitions inside composite states appear solely in the recursive
  * root document, so we walk that.
  */
-export function parseState(db: Record<string, (...a: unknown[]) => unknown>): {
+export function parseState(
+  db: Record<string, (...a: unknown[]) => unknown>,
+  code = "",
+): {
   nodes: AnyNode[];
   edges: FlowEdge[];
 } {
@@ -70,6 +141,10 @@ export function parseState(db: Record<string, (...a: unknown[]) => unknown>): {
       if (parent && !existing.parentId) {
         existing.parentId = parent;
       }
+      const declaredType = stateTypeOf(s);
+      if (existing.type === "state" && declaredType !== "normal") {
+        existing.data.stateType = declaredType;
+      }
       if (s.description && !isGroup(existing) && existing.data.label === s.id) {
         existing.data.label = s.description;
       }
@@ -104,7 +179,7 @@ export function parseState(db: Record<string, (...a: unknown[]) => unknown>): {
     for (const stmt of doc) {
       if (stmt.stmt === "state") {
         const s = stmt as DocState;
-        ensure(s, parent, Boolean(s.doc?.length));
+        ensure(s, parent, Array.isArray(s.doc));
         if (s.doc?.length) walk(s.doc, s.id);
       } else if (stmt.stmt === "relation") {
         const r = stmt as DocRelation;
@@ -120,6 +195,7 @@ export function parseState(db: Record<string, (...a: unknown[]) => unknown>): {
     }
   };
   walk(root?.doc ?? [], undefined);
+  restoreStateMarkers(code, nodes, byId);
 
   // Parents must precede children for React Flow.
   nodes.sort((a, b) => Number(isGroup(b)) - Number(isGroup(a)));
@@ -152,6 +228,9 @@ export function serializeState(
     if (t === "start" || t === "end") return;
     if (t === "choice" || t === "fork" || t === "join") {
       lines.push(`${indent}state ${n.id} <<${t}>>`);
+      // Keep a state's name available if it is switched back to an ordinary state.
+      if (n.data.label && n.data.label !== n.id)
+        lines.push(`${indent}${n.id} : ${n.data.label}`);
       return;
     }
     lines.push(
@@ -187,5 +266,11 @@ export function serializeState(
   // After the states, and never indented into a composite: `style` is a
   // root-scope statement wherever the state it names happens to live.
   lines.push(...styleLines(nodes.filter((n) => n.type === "state")));
+  const connected = new Set(edges.flatMap((edge) => [edge.source, edge.target]));
+  const pending = nodes
+    .filter(isStateMarker)
+    .filter((node) => !connected.has(node.id))
+    .map((node) => ({ role: node.data.stateType, parentId: node.parentId }));
+  if (pending.length) lines.push(`%% graph:state-markers ${JSON.stringify(pending)}`);
   return lines.join("\n") + "\n";
 }

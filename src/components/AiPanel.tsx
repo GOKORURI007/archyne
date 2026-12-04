@@ -1,8 +1,11 @@
+import { AiCompatibleSettings } from "./AiCompatibleSettings";
+import { compatibleEndpoint } from "../ai/compatible";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphStore } from "../store";
 import { aiMode } from "../ai/provider";
 import {
   browserEngineAvailable,
+  compatibleEngineAvailable,
   hostSynced,
   LOCAL_CONNECTION_ID,
   remoteEngineAvailable,
@@ -50,6 +53,7 @@ export function AiPanel() {
   const engine = useAiEngine((s) => s.engine);
   const setEngine = useAiEngine((s) => s.setEngine);
   const server = useAiEngine((s) => s.server);
+  const compatible = useAiEngine((s) => s.compatible);
   const remote = useAiEngine((s) => s.connections.find((c) => c.id === s.connectionId) ?? null);
   const [request, setRequest] = useState("");
   const t = useT();
@@ -58,13 +62,21 @@ export function AiPanel() {
   const working = (turns[turns.length - 1]?.state ?? null) === "working";
   const onServer = engine === "server";
   const onRemote = engine === "remote";
+  const onCompatible = engine === "compatible";
   const onBrowser = engine === "browser";
   // Sending with no model chosen would only come back as an error, so the
   // composer waits for one instead.
-  const ready = onServer ? server.model !== "" : onRemote ? !!remote?.model : true;
+  const ready = onServer
+    ? server.model !== ""
+    : onRemote
+      ? !!remote?.model
+      : onCompatible
+        ? Boolean(compatibleEndpoint(compatible.baseUrl) && compatible.model.trim())
+        : true;
   const engines: AiEngine[] = [
     ...(browserEngineAvailable() ? (["browser"] as const) : []),
     "server",
+    ...(compatibleEngineAvailable() ? (["compatible"] as const) : []),
     ...(remoteEngineAvailable() ? (["remote"] as const) : []),
   ];
 
@@ -110,6 +122,9 @@ export function AiPanel() {
                 <option value="browser">{t("ai.engineBrowser")}</option>
               )}
               <option value="server">{t("ai.engineServer")}</option>
+              {engines.includes("compatible") && (
+                <option value="compatible">{t("compatible.engine")}</option>
+              )}
               {engines.includes("remote") && (
                 <option value="remote">{t("ai.engineRemote")}</option>
               )}
@@ -141,9 +156,10 @@ export function AiPanel() {
         </button>
       </div>
 
-      {(onServer || onRemote) && (
+      {(onServer || onRemote || onCompatible) && (
         <div className="ai-settings" ref={settings}>
           {onServer && <ServerSettingsBlock disabled={working} />}
+          {onCompatible && <AiCompatibleSettings disabled={working} />}
           {onRemote && <AiRemoteSettings disabled={working} />}
           <button
             type="button"
@@ -223,7 +239,7 @@ export function AiPanel() {
                 <p className="ai-error">
                   {/* An error status is shown as the service gave it — its
                       own words say more than a generic line could. */}
-                  {!turn.reason || turn.reason === "http"
+                  {onCompatible || !turn.reason || turn.reason === "http"
                     ? t("ai.failed", { error: turn.error ?? "" })
                     : onRemote
                       ? remoteAdvice(t, turn.reason, remote?.baseUrl ?? "", {
@@ -263,7 +279,9 @@ export function AiPanel() {
               ? t("ai.placeholder")
               : onRemote
                 ? t("ai.remoteNeedsModel")
-                : t("ai.serverNeedsModel")
+                : onCompatible
+                  ? t("compatible.needsConfig")
+                  : t("ai.serverNeedsModel")
           }
           disabled={working || !ready}
           onChange={(e) => setRequest(e.target.value)}

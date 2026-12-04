@@ -99,7 +99,7 @@ async function parseDiagramLocked(
     parsed = parseFlowchart(db);
   } else if (type.startsWith("stateDiagram")) {
     kind = "state";
-    parsed = parseState(db);
+    parsed = parseState(db, code);
   } else if (type === "er" || type === "erDiagram") {
     kind = "er";
     parsed = parseEr(db);

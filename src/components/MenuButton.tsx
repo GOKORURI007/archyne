@@ -26,47 +26,24 @@ const MenuCloseContext = createContext<(() => void) | null>(null);
  */
 export function MenuItem({
   onSelect,
-  onPointAt,
-  current,
+  disabled,
   children,
 }: {
   onSelect: () => void;
-  /**
-   * The item has come under the pointer or taken focus.
-   *
-   * Both, and not just hover: an item a keyboard reaches with the arrow keys
-   * has to show whatever a mouse would have shown it, or the panel is two
-   * different menus depending on how you opened it.
-   */
-  onPointAt?: () => void;
-  /**
-   * The choice this item offers is the one already in force.
-   *
-   * Tick and `aria-current`, so it reads the same to a screen reader — the
-   * arrangements menu marks which one the canvas currently sits in.
-   */
-  current?: boolean;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const close = useContext(MenuCloseContext);
   return (
     <button
       type="button"
-      className={current ? "current" : undefined}
-      aria-current={current ? "true" : undefined}
+      disabled={disabled}
       onClick={() => {
         onSelect();
         close?.();
       }}
-      onMouseEnter={onPointAt}
-      onFocus={onPointAt}
     >
       {children}
-      {current && (
-        <span className="menu-tick" aria-hidden="true">
-          ✓
-        </span>
-      )}
     </button>
   );
 }
@@ -122,7 +99,7 @@ export function MenuButton({
   useEffect(() => {
     if (!open) return;
     const menu = menuRef.current;
-    menu?.querySelector<HTMLElement>("button, select, a")?.focus();
+    menu?.querySelector<HTMLElement>("button:not(:disabled), select, a")?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -132,8 +109,12 @@ export function MenuButton({
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      // A native select uses arrows to pick a value; don't move focus out of it.
+      if (e.target instanceof HTMLSelectElement) return;
       e.preventDefault();
-      const items = [...(menu?.querySelectorAll<HTMLElement>("button, select, a") ?? [])];
+      const items = [
+        ...(menu?.querySelectorAll<HTMLElement>("button:not(:disabled), select, a") ?? []),
+      ];
       if (items.length === 0) return;
       const at = items.indexOf(document.activeElement as HTMLElement);
       const next =

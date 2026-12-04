@@ -86,15 +86,6 @@ const READ_AS: Record<string, string> = { "cloud-aws.drawio": "architecture" };
  */
 const TOLERATED_RUN = 24;
 
-/** What each arrangement is called in the menu, in the default locale. */
-const STYLE_LABEL: Record<string, string> = {
-  layered: "Hierarchical",
-  bands: "Banded",
-  rectpacking: "Compact",
-  mrtree: "Tree",
-  force: "Organic",
-};
-
 /**
  * How much straight line an arrowhead needs behind it.
  *
@@ -509,8 +500,11 @@ try {
       // and only share the code that applies the result, which is where the
       // containers came out at their old size in their new place.
       for (const style of LAYOUT_STYLES) {
-        await page.getByRole("button", { name: "Auto-layout", exact: true }).click();
-        await page.getByRole("button", { name: STYLE_LABEL[style], exact: true }).click();
+        await page
+          .getByRole("combobox", { name: "Arrange as", exact: true })
+          .selectOption(style);
+        const layout = page.getByRole("button", { name: "Auto-layout", exact: true });
+        await layout.click();
         await page.waitForTimeout(3000);
         const after = await look(page);
         console.log(`

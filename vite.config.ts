@@ -20,7 +20,34 @@ export default defineConfig({
   // Relative base so the build also works from file:// (Electron shell).
   base: "./",
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "archyne-hosted",
+      apply: "build",
+      enforce: "pre",
+      // Only the hosted output accepts user-entered HTTPS endpoints. Keep
+      // the original ZIP CSP and all other resource policies intact.
+      transformIndexHtml(html) {
+        if (process.env.VITE_ARCHYNE_HOSTED !== "1") return html;
+        return html.replace("connect-src 'self'", "connect-src 'self' https:");
+      },
+      resolveId(id, importer) {
+        if (
+          process.env.VITE_ARCHYNE_HOSTED === "1" &&
+          id === "./workerEngine" &&
+          importer?.endsWith("/src/ai/provider.ts")
+        ) {
+          return "\0archyne-hosted-no-browser-engine";
+        }
+      },
+      load(id) {
+        if (id === "\0archyne-hosted-no-browser-engine") {
+          return 'export const workerEngine = () => { throw new Error("Browser model is not bundled"); };';
+        }
+      },
+    },
+  ],
   optimizeDeps: {
     // Transformers.js ships Web Workers and .wasm that Vite should not try to
     // pre-bundle; it is imported lazily only when a local model runs anyway.

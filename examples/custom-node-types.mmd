@@ -1,0 +1,10 @@
+flowchart LR
+  task1("设计")
+  task2("验收")
+  task1 --> task2
+  next["后续任务"]
+
+%% graph:positions {"task1":{"x":0,"y":0},"task2":{"x":270,"y":0},"next":{"x":270,"y":140}}
+%% graph:node-type {"id":"task","label":"任务","v":1,"shape":"round","fields":[{"key":"title","label":"任务名称","kind":"text"},{"key":"hours","label":"工时","kind":"integer"},{"key":"done","label":"已完成","kind":"boolean"}]}
+%% graph:custom-node {"id":"task1","type":"task","v":1,"fields":{"title":"示例设计","hours":0,"done":true}}
+%% graph:custom-node {"id":"task2","type":"task","v":1,"fields":{"title":"示例验收","hours":2,"done":false}}

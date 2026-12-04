@@ -1,10 +1,16 @@
-import type { Messages } from "./en";
+import { cadenceEnglish, customNodeEnglish, type Messages } from "./en";
 
 /**
  * Arabic — the locale that exercises RTL. Direction is driven by
  * `LOCALES.ar.dir` in `../index.ts`, which sets `<html dir="rtl">`.
  */
 export const messages: Messages = {
+  ...customNodeEnglish,
+  ...cadenceEnglish,
+  "customNode.person": "شخص",
+  "customNode.name": "الاسم",
+  "customNode.age": "العمر",
+  "customNode.unknown": "نوع عقدة غير معروف: {type}. ستُحفظ البيانات الوصفية.",
   "app.name": "Archyne",
   "app.tagline": "محرر الرسوم البيانية المرئي",
   "app.loading": "جارٍ تحميل محرك الرسوم…",
@@ -165,7 +171,7 @@ export const messages: Messages = {
   "canvas.summary":
     "{kind}. العقد: {nodes}. المجموعات: {groups}. الاتصالات: {edges}. هذه اللوحة بصرية؛ تسرد علامة التبويب المخطط كل عقدة واتصالاتها كنص.",
   "canvas.keyboardHelp":
-    "اضغط Tab للتنقل بين العقد. اضغط C على عقدة لبدء اتصال، ثم Enter على عقدة أخرى لإتمامه، أو Escape للإلغاء. اضغط Delete لحذف العقدة المحددة.",
+    "اضغط Tab للتنقل بين العقد. اضغط W على عقدة لبدء اتصال، ثم Enter على عقدة أخرى لإتمامه، أو Escape للإلغاء. اضغط Delete لحذف العقدة المحددة.",
   "canvas.connectStart": "جارٍ الاتصال من {name}. انتقل إلى عقدة أخرى واضغط Enter.",
   "canvas.connectDone": "تم الاتصال من {from} إلى {to}.",
   "canvas.connectCancelled": "أُلغي الاتصال.",

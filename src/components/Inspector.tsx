@@ -325,6 +325,7 @@ function NodeFields({ node }: { node: AnyNode }) {
             {t("insp.shape")}
             <select
               value={node.data.shape}
+              aria-label={t("insp.shape")}
               onChange={(e) => updateNodeData(node.id, { shape: e.target.value as Shape })}
             >
               {SHAPES.map((s) => (

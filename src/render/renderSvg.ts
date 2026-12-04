@@ -28,6 +28,7 @@
  * where a foreignObject is not painted: `<img>`, GitHub, resvg, librsvg and
  * most PDF pipelines all drop it, leaving boxes with no words in them.
  */
+import { nativeOutlineRadius, nodeOutline } from "../model/nodeStyle";
 import { labelLines } from "../model/label";
 import { IMG_SIZE, labelSize, requirementRows } from "../model/types";
 import { readableLabel, styleProps } from "../model/nodeStyle";
@@ -526,7 +527,7 @@ function stateMarkup(
   const pad = BOXES.state;
   const face_ = labelFace(custom, FONTS.state);
   return (
-    `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="10"${paintAttrs(custom)}/>` +
+    `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="${nativeOutlineRadius(nodeOutline(node.data), 10)}"${paintAttrs(custom)}/>` +
     textStack([{ text, font: face_.font, align: "middle", attrs: face_.attrs }], {
       x: pad.padX / 2,
       width: w - pad.padX,
@@ -552,10 +553,11 @@ function tableMarkup(
   title: TextBlock[],
   groups: TextBlock[][],
   paint = "",
+  radius = 8,
 ): string {
   const metrics = textMetrics();
   const parts = [
-    `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="8"${paint}/>`,
+    `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="${radius}"${paint}/>`,
   ];
 
   // The title band, centred across the node, with its own padding above it.
@@ -634,10 +636,11 @@ function serviceMarkup(
 ): string {
   if (node.type !== "service") return "";
   const box = BOXES.service;
-  const bare = node.data.style?.look === "icon";
+  const outline = nodeOutline(node.data);
+  const bare = node.data.style?.look === "icon" && !outline;
   const frame = bare
     ? ""
-    : `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="10"/>`;
+    : `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="${nativeOutlineRadius(outline, 10)}"/>`;
 
   const markup = node.data.icon ? icons[node.data.icon] : undefined;
   const iconSize = Math.min(ARCH_ICON, w - box.padX, h - box.padY);
@@ -674,7 +677,7 @@ function c4Markup(node: AnyNode, w: number, h: number): string {
     ? `<circle class="c4-head" cx="${n(w / 2)}" cy="${n(box.padY / 2 + 13)}" r="13"/>`
     : "";
   return (
-    `<rect class="c4" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="8"/>` +
+    `<rect class="c4" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="${nativeOutlineRadius(nodeOutline(node.data), 8)}"/>` +
     head +
     textStack(blocks, {
       // Centred on the node itself. Wrapping uses the content width, which the
@@ -706,6 +709,7 @@ function nodeInner(
   // `style` statement or from a `classDef` the node is a member of.
   const custom = drawnStyle(node, classDefs);
   const paint = paintAttrs(custom);
+  const outline = nodeOutline(node.data);
   switch (node.type) {
     case "shape":
       return shapeMarkup(node, w, h, classDefs) + shapeLabel(node, w, h, classDefs);
@@ -730,6 +734,7 @@ function nodeInner(
           })),
         ],
         paint,
+        nativeOutlineRadius(outline, 8),
       );
     }
     case "class": {
@@ -756,7 +761,7 @@ function nodeInner(
             attrs: custom.color ? ` style="${esc(`fill:${custom.color}`)}"` : "",
           })),
         );
-      return tableMarkup(w, h, title, groups, paint);
+      return tableMarkup(w, h, title, groups, paint, nativeOutlineRadius(outline, 8));
     }
     case "requirement": {
       // Drawn as a class is: the kind in guillemets over the name, then one
@@ -780,7 +785,14 @@ function nodeInner(
         align: "start" as const,
         attrs: row.attrs,
       }));
-      return tableMarkup(w, h, title, rows.length ? [rows] : [], paint);
+      return tableMarkup(
+        w,
+        h,
+        title,
+        rows.length ? [rows] : [],
+        paint,
+        nativeOutlineRadius(outline, 8),
+      );
     }
     case "participant": {
       // The head only. Its lifeline belongs to the diagram rather than to the
@@ -789,7 +801,7 @@ function nodeInner(
       const head = labelFace(custom, FONTS.state);
       const glyph = node.data.ptype === "actor" ? ACTOR_GLYPH_MARKUP(h) : "";
       return (
-        `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="10"${paint}/>` +
+        `<rect class="sf" x="0.75" y="0.75" width="${n(w - 1.5)}" height="${n(h - 1.5)}" rx="${nativeOutlineRadius(outline, 10)}"${paint}/>` +
         glyph +
         textStack(
           [{ text: node.data.label, font: head.font, align: "middle", attrs: head.attrs }],

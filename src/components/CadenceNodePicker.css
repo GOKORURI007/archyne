@@ -1,0 +1,42 @@
+.modal.cadence-node-picker {
+  width: min(480px, calc(100vw - 32px));
+  gap: 8px;
+}
+
+.cadence-node-picker .command-list {
+  max-height: min(360px, 42vh);
+  overscroll-behavior: contain;
+}
+
+.cadence-node-picker .command-row {
+  min-height: 34px;
+}
+
+.cadence-node-picker .cadence-picker-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.cadence-node-picker .cadence-picker-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  flex: none;
+  color: var(--accent);
+}
+
+.cadence-node-picker .cadence-picker-outline path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.cadence-node-picker .cadence-picker-hint {
+  padding: 0 6px;
+  margin: 0;
+}

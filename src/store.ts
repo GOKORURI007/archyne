@@ -1,3 +1,29 @@
+import { isStateMarker, stateMarkerConnectionIssue, stateMarkerId } from "./model/kinds/state";
+import { t } from "./i18n";
+import { isPresetKind, presetPatch } from "./model/customNodePreset";
+import {
+  appendCustomNodes,
+  assignedCustomNodeIds,
+  canUseCustomFields,
+  carryCustomNodes,
+  copyCustomNodes,
+  customNodeAt,
+  remapCustomNodeIds,
+  PERSON,
+  stripCustomNodes,
+  writeCustomNode,
+  type CustomNode,
+} from "./model/customNode";
+import {
+  carryNodeTypes,
+  defaultNativeOutline,
+  seedForCustomType,
+  readNodeTypes,
+  stripNodeTypes,
+  validNodeType,
+  writeNodeType,
+  type CustomNodeType,
+} from "./model/customNodeType";
 import { create } from "zustand";
 import {
   applyNodeChanges,
@@ -25,6 +51,7 @@ import type {
   ParticipantNode,
   RequirementNode,
   ServiceNode,
+  Shape,
   ShapeNode,
   StateNode,
 } from "./model/types";
@@ -52,7 +79,7 @@ function loadAi() {
     diagramChanges: changes.diagramChanges,
   }));
 }
-import { IMG_SIZE, isFrameless, isGroup } from "./model/types";
+import { IMG_SIZE, isFrameless, isGroup, SHAPES } from "./model/types";
 
 /** `.shape-label.with-image`'s padding, left plus right. */
 const PICTURE_PAD_X = 16;
@@ -115,6 +142,8 @@ import {
 import { isPlain, patchEdgeStyles, type EdgeStyle, type EdgeStyleMap } from "./model/edgeStyle";
 import {
   isPlainNode,
+  isNativeOutline,
+  nodeOutline,
   patchNodeStyles,
   type NodeStyle,
   type NodeStyleMap,
@@ -256,7 +285,7 @@ export function groupableSelection(nodes: AnyNode[]): AnyNode[] {
   // Groups may be grouped. A VNet holding a Subnet holding its machines
   // is the ordinary shape of a cloud diagram, and excluding groups here
   // meant the only way to nest one was to write it in the source by hand.
-  const chosen = nodes.filter((n) => n.selected);
+  const chosen = nodes.filter((n) => n.selected && !isStateMarker(n));
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const inside = (n: AnyNode, ancestor: string): boolean => {
     for (let p = n.parentId; p; p = byId.get(p)?.parentId) {
@@ -345,7 +374,7 @@ export function renameRequirements(
   nodes: AnyNode[],
   edges: FlowEdge[],
   renames: Array<[string, string]>,
-): { nodes: AnyNode[]; edges: FlowEdge[] } {
+): { nodes: AnyNode[]; edges: FlowEdge[]; ids: ReadonlyMap<string, string> } {
   const map = new Map<string, string>();
   const taken = new Set(nodes.map((n) => n.id));
   for (const [from, label] of renames) {
@@ -359,9 +388,10 @@ export function renameRequirements(
     taken.add(to);
     map.set(from, to);
   }
-  if (map.size === 0) return { nodes, edges };
+  if (map.size === 0) return { nodes, edges, ids: map };
   const to = (id: string) => map.get(id) ?? id;
   return {
+    ids: map,
     nodes: nodes.map((n) =>
       n.type === "requirement" && map.has(n.id)
         ? ({ ...n, id: to(n.id), data: { ...n.data, label: to(n.id) } } as AnyNode)
@@ -481,6 +511,15 @@ export interface GraphState {
   aiClear: () => void;
 
   setCodeFromEditor: (code: string) => void;
+  setCustomNode: (node: CustomNode) => void;
+  setCustomShape: (nodeId: string, shape: Shape | undefined) => void;
+  setCustomPreset: (nodeId: string, value: string) => void;
+  applyCustomNodeType: (typeId: string, ids: readonly string[]) => number;
+  setCustomNodeType: (
+    type: CustomNodeType,
+    original?: CustomNodeType,
+    attachTo?: string,
+  ) => boolean;
   applyCode: (
     code: string,
     opts?: {
@@ -507,6 +546,13 @@ export interface GraphState {
   redo: () => Promise<void>;
   copySelection: () => void;
   pasteClipboard: () => void;
+  /** Commit one explicit canvas placement without using either clipboard. */
+  commitCadencePlacement: (
+    mode: "copy" | "move",
+    ids: readonly string[],
+    dx: number,
+    dy: number,
+  ) => boolean;
   /**
    * What a copy hands to other applications: the selection — a group with
    * what it holds — or the whole diagram when nothing is selected, and the
@@ -529,7 +575,7 @@ export interface GraphState {
   cropImage: (id: string, picture: { src: string; width: number; height: number }) => void;
   onNodesChange: (changes: NodeChange<AnyNode>[]) => void;
   onEdgesChange: (changes: EdgeChange<FlowEdge>[]) => void;
-  onConnect: (conn: Connection) => void;
+  onConnect: (conn: Connection) => boolean;
   /**
    * Move one end of an existing connection to `node`. `side` pins it to that
    * face; without one, the router chooses — except in an architecture
@@ -836,7 +882,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
   };
 
   /** Clipboard for copy/paste, kept out of react state. */
-  let clipboard: { nodes: AnyNode[]; edges: FlowEdge[] } | null = null;
+  let clipboard: { nodes: AnyNode[]; edges: FlowEdge[]; code: string } | null = null;
 
   /**
    * The in-flight generation, so a new one can cut the old one off and the
@@ -947,21 +993,34 @@ export const useGraphStore = create<GraphState>((set, get) => {
     if (commit) repatchPositions();
   };
 
+  function commitCustomCode(code: string, updated: string) {
+    if (updated === code) return;
+    record(code);
+    set({ code: updated });
+    persist(updated);
+    clearTimeout(parseTimer);
+    void get().applyCode(updated, { editing: true });
+  }
+
   /** Rebuild the mermaid text from the canvas (structural change). */
-  const regenerate = (opts?: { record?: boolean }) => {
+  const regenerate = (opts?: { record?: boolean; metadataSource?: string }) => {
     // A read-only diagram has no parsed graph behind it. Serializing from the
     // empty node list would silently replace the user's gantt (or pie, or
     // mindmap) with a blank diagram of whatever kind was loaded before it.
     // Guarding here covers every edit path at once.
     if (get().unsupported) return;
     if (opts?.record !== false) record(get().code);
-    const code = codeFor(get().nodes, get().edges);
+    const code = codeFor(get().nodes, get().edges, opts?.metadataSource);
     set({ code, parseError: null });
     persist(code);
   };
 
   /** The Mermaid for these nodes and edges, layout comments and all. */
-  const codeFor = (nodes: AnyNode[], edges: FlowEdge[]): string => {
+  const codeFor = (
+    nodes: AnyNode[],
+    edges: FlowEdge[],
+    metadataSource = get().code,
+  ): string => {
     const { kind, direction, classDefs, c4Flavor, title, accTitle, accDescr, seqItems } = get();
     const serialized = serializeDiagram({
       kind,
@@ -976,7 +1035,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       items: seqItems,
       positions: collectPositions(nodes),
     });
-    return patchIconLibrary(
+    const code = patchIconLibrary(
       patchNodeStyles(
         patchEdgeStyles(
           patchWaypoints(serialized, collectWaypoints(edges)),
@@ -985,6 +1044,14 @@ export const useGraphStore = create<GraphState>((set, get) => {
         collectNodeStyles(nodes),
       ),
       collectIcons(nodes),
+    );
+    return carryNodeTypes(
+      metadataSource,
+      carryCustomNodes(
+        metadataSource,
+        code,
+        nodes.map((n) => n.id),
+      ),
     );
   };
 
@@ -1298,14 +1365,37 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     onConnect: (conn) => {
-      if (!conn.source || !conn.target) return;
+      const { nodes, parseError, unsupported } = get();
+      if (
+        parseError ||
+        unsupported ||
+        !conn.source ||
+        !conn.target ||
+        !nodes.some((n) => n.id === conn.source) ||
+        !nodes.some((n) => n.id === conn.target)
+      )
+        return false;
       const kind = get().kind;
       if (
         kind === "architecture" &&
         get().edges.some((e) => e.source === conn.source && e.target === conn.target)
       ) {
         set({ warning: onlyOneConnection(conn.source, conn.target) });
-        return;
+        return false;
+      }
+      if (kind === "state") {
+        const issue = stateMarkerConnectionIssue(
+          get().nodes.find((n) => n.id === conn.source),
+          get().nodes.find((n) => n.id === conn.target),
+        );
+        if (issue) {
+          set({
+            warning: t(
+              issue === "direction" ? "customNode.markerDirection" : "customNode.markerScope",
+            ),
+          });
+          return false;
+        }
       }
       const loop = loopWarning(kind, conn.source, conn.target);
 
@@ -1334,6 +1424,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       // `warning` alone, which is what lets the note above survive the save
       // it triggers.
       regenerate();
+      return true;
     },
 
     reconnectEdge: (edgeId, end, node, side) => {
@@ -1348,6 +1439,20 @@ export const useGraphStore = create<GraphState>((set, get) => {
       ) {
         set({ warning: onlyOneConnection(source, target) });
         return;
+      }
+      if (kind === "state") {
+        const issue = stateMarkerConnectionIssue(
+          nodes.find((n) => n.id === source),
+          nodes.find((n) => n.id === target),
+        );
+        if (issue) {
+          set({
+            warning: t(
+              issue === "direction" ? "customNode.markerDirection" : "customNode.markerScope",
+            ),
+          });
+          return;
+        }
       }
       const boxes = absoluteBoxes(nodes);
       const kept = boxes.get(end === "source" ? target : source);
@@ -1403,7 +1508,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
           return { x, y };
         };
         const node = byId.get(dragged.id);
-        if (node && !isGroup(node)) {
+        if (node && !isGroup(node) && !isStateMarker(node)) {
           const size = measureNode(node);
           const w = node.measured?.width ?? size.width;
           const h = node.measured?.height ?? size.height;
@@ -1629,8 +1734,15 @@ export const useGraphStore = create<GraphState>((set, get) => {
       patchWaypointList(edgeId, () => []);
     },
 
-    addNode: (seed, position) => {
-      const { direction } = get();
+    addNode: (input, position) => {
+      const { direction, kind, code, parseError, unsupported } = get();
+      const custom = input.type === "custom";
+      const type =
+        custom && !parseError && !unsupported
+          ? readNodeTypes(code).get(input.typeId)
+          : undefined;
+      if (custom && !type) return;
+      const seed = type ? seedForCustomType(kind, type) : input;
       if (seed.type === "seqnote" || seed.type === "seqblock") {
         if (get().kind !== "sequence") return;
         const items = [...get().seqItems];
@@ -1672,6 +1784,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
       }
       let node: AnyNode;
       switch (seed.type) {
+        case "custom":
+          return; // A custom seed must have resolved to a native node above.
         case "shape":
           node = {
             id: freshId("n"),
@@ -1681,6 +1795,30 @@ export const useGraphStore = create<GraphState>((set, get) => {
           } satisfies ShapeNode;
           break;
         case "state": {
+          const role = seed.stateType;
+          if (role === "start" || role === "end") {
+            const id = stateMarkerId(role);
+            const existing = get().nodes.find((n) => n.id === id);
+            if (existing) {
+              if (isStateMarker(existing)) {
+                get().selectOnly(existing.id, "node");
+                if (type && !customNodeAt(code, existing.id)) {
+                  get().applyCustomNodeType(type.id, [existing.id]);
+                }
+                set({ warning: t("customNode.markerExists") });
+              } else {
+                set({ warning: t("customNode.markerIdTaken", { id }) });
+              }
+              return;
+            }
+            node = {
+              id,
+              type: "state",
+              position,
+              data: { label: id, stateType: role, direction },
+            };
+            break;
+          }
           const prefix = seed.stateType === "normal" ? "s" : seed.stateType;
           node = {
             id: freshId(prefix),
@@ -1801,12 +1939,43 @@ export const useGraphStore = create<GraphState>((set, get) => {
           break;
         }
       }
-      if (seed.type === "entity" || seed.type === "class") {
-        node = { ...node, data: { ...node.data, label: node.id } } as AnyNode;
+      if (node.type === "entity" || node.type === "class") {
+        node.data.label = node.id;
+      }
+      if (type) {
+        // Native label grammars differ. Use a readable alias only when it has
+        // no Mermaid punctuation. The original name stays in the schema.
+        const label = type.label.trim();
+        if (
+          /^[\p{L}\p{M}\p{N} _.-]+$/u.test(label) &&
+          (node.type === "shape" ||
+            (node.type === "state" && !isStateMarker(node)) ||
+            node.type === "entity" ||
+            node.type === "class" ||
+            node.type === "participant" ||
+            node.type === "service" ||
+            node.type === "c4")
+        ) {
+          node.data.label = label;
+        } else if (node.type === "shape") {
+          node.data.label = label;
+        }
+      }
+      if (type && !type.preset && node.type !== "shape" && !isStateMarker(node)) {
+        node = {
+          ...node,
+          data: { ...node.data, style: { outline: defaultNativeOutline(type) } },
+        } as AnyNode;
       }
       node.selected = true;
-      set({ nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), node] });
-      regenerate();
+      const metadataSource = type
+        ? appendCustomNodes(code, [{ id: node.id, type: type.id, v: type.v, fields: {} }])
+        : undefined;
+      set({
+        nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), node],
+        ...(type ? { edges: get().edges.map((edge) => ({ ...edge, selected: false })) } : {}),
+      });
+      regenerate({ metadataSource });
     },
 
     updateNodeData: (id, patch, opts) => get().updateNodesData([[id, patch]], opts),
@@ -1826,14 +1995,17 @@ export const useGraphStore = create<GraphState>((set, get) => {
         return patch ? ({ ...n, data: { ...n.data, ...patch } } as AnyNode) : n;
       });
       let edges = get().edges;
+      let metadataSource: string | undefined;
       if (get().kind === "requirement") {
         const renames = patches.flatMap(([id, patch]): Array<[string, string]> =>
           typeof patch.label === "string" ? [[id, patch.label]] : [],
         );
-        ({ nodes, edges } = renameRequirements(nodes, edges, renames));
+        const renamed = renameRequirements(nodes, edges, renames);
+        ({ nodes, edges } = renamed);
+        metadataSource = remapCustomNodeIds(get().code, renamed.ids);
       }
       set({ nodes, edges });
-      regenerate({ record: !joins });
+      regenerate({ record: !joins, metadataSource });
     },
 
     updateEdgeData: (id, patch) => {
@@ -2000,6 +2172,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
         set({ aiTurns: get().aiTurns.filter((t) => t.id !== id) });
         return;
       }
+      const sourceBefore = get().code;
+      const docBefore = useWorkspace.getState().activeId;
       try {
         const result = await generateDiagram(
           {
@@ -2008,7 +2182,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
             // the model has no use for (the answer is laid out afresh), and a
             // small model shown one tends to recite it back — measured on the
             // 1.5B, a two-second answer became a thousand tokens of loop.
-            code: stripPositions(get().code),
+            code: stripNodeTypes(stripCustomNodes(stripPositions(sourceBefore))),
             request: request.trim(),
             model: get().aiModel,
           },
@@ -2038,7 +2212,22 @@ export const useGraphStore = create<GraphState>((set, get) => {
         }
         // What was on the canvas a moment ago, kept on the turn so this one
         // exchange can be taken back later without disturbing the others.
+        if (ctrl.signal.aborted || useWorkspace.getState().activeId !== docBefore)
+          throw new DOMException("Generation cancelled", "AbortError");
+        if (provider.kind === "openai-compatible" && get().code !== sourceBefore)
+          throw new Error(
+            "The source changed while the model was running. The model result was not applied.",
+          );
         const before = get().code;
+        const parsed = await parseDiagram(code);
+        code = carryNodeTypes(
+          before,
+          carryCustomNodes(
+            before,
+            stripNodeTypes(stripCustomNodes(code)),
+            parsed.nodes.map((node) => node.id),
+          ),
+        );
         // The answer goes onto the canvas by itself. A turn is an instruction
         // to change the drawing, so making the reader press a second button
         // to watch their own request take effect is a step with nothing in
@@ -2049,6 +2238,12 @@ export const useGraphStore = create<GraphState>((set, get) => {
         // Applied *before* the turn is called done, and not after: a turn
         // that reports having landed while the canvas still holds the old
         // drawing is telling the reader something that is not yet true.
+        if (ctrl.signal.aborted || useWorkspace.getState().activeId !== docBefore)
+          throw new DOMException("Generation cancelled", "AbortError");
+        if (provider.kind === "openai-compatible" && get().code !== before)
+          throw new Error(
+            "The source changed while the model was running. The model result was not applied.",
+          );
         await get().applyCode(code, { record: true, forceLayout: true });
         get().requestFit();
         // What changed, for the conversation to say and the canvas to show.
@@ -2117,14 +2312,105 @@ export const useGraphStore = create<GraphState>((set, get) => {
 
     aiClear: () => set({ aiTurns: [] }),
 
+    setCustomNode: (node) => {
+      const { code, nodes, unsupported, parseError } = get();
+      if (
+        unsupported ||
+        parseError ||
+        !nodes.some((n) => n.id === node.id && canUseCustomFields(n))
+      )
+        return;
+      commitCustomCode(code, writeCustomNode(code, node));
+    },
+
+    setCustomShape: (nodeId, shape) => {
+      const { code, nodes, unsupported, parseError } = get();
+      const node = nodes.find((n) => n.id === nodeId);
+      if (
+        unsupported ||
+        parseError ||
+        !node ||
+        !canUseCustomFields(node) ||
+        !customNodeAt(code, nodeId)
+      )
+        return;
+      if (node.type === "shape") {
+        if (shape && SHAPES.includes(shape) && shape !== node.data.shape) {
+          get().updateNodeData(nodeId, { shape });
+        }
+        return;
+      }
+      // A choice diamond or fork/join bar has its own meaning in UML.
+      if (node.type === "state" && node.data.stateType !== "normal") return;
+      if ((shape === undefined || isNativeOutline(shape)) && shape !== nodeOutline(node.data)) {
+        get().setNodeStyle(nodeId, { outline: shape });
+      }
+    },
+
+    setCustomPreset: (nodeId, value) => {
+      const { code, kind, nodes, unsupported, parseError } = get();
+      const node = nodes.find((n) => n.id === nodeId);
+      if (
+        unsupported ||
+        parseError ||
+        !node ||
+        !isPresetKind(kind) ||
+        !canUseCustomFields(node) ||
+        !customNodeAt(code, nodeId)
+      )
+        return;
+      const patch = presetPatch(kind, node, value);
+      if (patch) get().updateNodeData(nodeId, patch);
+    },
+
+    applyCustomNodeType: (typeId, ids) => {
+      const { code, nodes, unsupported, parseError } = get();
+      if (unsupported || parseError) return 0;
+      const version = typeId === PERSON.type ? PERSON.v : readNodeTypes(code).get(typeId)?.v;
+      if (!version) return 0;
+      const selected = new Set(ids);
+      const assigned = assignedCustomNodeIds(code);
+      const updates = nodes
+        .filter(
+          (node) => canUseCustomFields(node) && selected.has(node.id) && !assigned.has(node.id),
+        )
+        .map(({ id }) => ({ id, type: typeId, v: version, fields: {} }));
+      if (updates.length) commitCustomCode(code, appendCustomNodes(code, updates));
+      return updates.length;
+    },
+
+    setCustomNodeType: (type, original, attachTo) => {
+      const { code, nodes, unsupported, parseError } = get();
+      if (unsupported || parseError || !validNodeType(type)) return false;
+      const current = readNodeTypes(code).get(type.id);
+      if (JSON.stringify(current) !== JSON.stringify(original)) return false;
+      let updated = writeNodeType(code, type);
+      if (attachTo) {
+        if (
+          !nodes.some((node) => node.id === attachTo && canUseCustomFields(node)) ||
+          customNodeAt(code, attachTo)
+        )
+          return false;
+        updated = writeCustomNode(updated, {
+          id: attachTo,
+          type: type.id,
+          v: type.v,
+          fields: {},
+        });
+      }
+      commitCustomCode(code, updated);
+      return true;
+    },
+
     copySelection: () => {
-      const nodes = get().nodes.filter((n) => n.selected && !isGroup(n));
+      const nodes = get().nodes.filter((n) => n.selected && !isGroup(n) && !isStateMarker(n));
       if (nodes.length === 0) return;
       const ids = new Set(nodes.map((n) => n.id));
       const edges = get().edges.filter((e) => ids.has(e.source) && ids.has(e.target));
       clipboard = {
         nodes: structuredClone(nodes),
         edges: structuredClone(edges),
+        code: get().code,
       };
     },
 
@@ -2171,7 +2457,105 @@ export const useGraphStore = create<GraphState>((set, get) => {
         nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), ...newNodes],
         edges: annotateParallel(kind, [...get().edges, ...newEdges]),
       });
-      regenerate();
+      const copiedTypes = new Set(
+        clipboard.nodes.flatMap((node) => {
+          const data = customNodeAt(clipboard!.code, node.id);
+          return data ? [data.type] : [];
+        }),
+      );
+      const withFields = copyCustomNodes(clipboard.code, get().code, idMap);
+      regenerate({ metadataSource: carryNodeTypes(clipboard.code, withFields, copiedTypes) });
+    },
+
+    commitCadencePlacement: (mode, ids, dx, dy) => {
+      const { code, kind, nodes, edges, unsupported, parseError } = get();
+      if (
+        unsupported ||
+        parseError ||
+        !ids.length ||
+        !Number.isFinite(dx) ||
+        !Number.isFinite(dy)
+      )
+        return false;
+      if (kind === "sequence") dy = 0;
+      const selected = new Set(ids);
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      if (ids.some((id) => !byId.has(id))) return false;
+      const hasSelectedAncestor = (n: AnyNode) => {
+        for (let p = n.parentId; p; p = byId.get(p)?.parentId) {
+          if (selected.has(p)) return true;
+        }
+        return false;
+      };
+      const offset = (p: { x: number; y: number }) => ({ x: p.x + dx, y: p.y + dy });
+
+      if (mode === "move") {
+        if (dx === 0 && dy === 0) return false;
+        const moved = nodes.map((n) =>
+          selected.has(n.id) && !hasSelectedAncestor(n)
+            ? { ...n, position: offset(n.position) }
+            : n,
+        );
+        set({ nodes: moved, edges: carryEdges(nodes, moved, edges) });
+        repatchPositions();
+        return true;
+      }
+
+      // Sequence message rows belong to a timed stream, not an independent
+      // selected subgraph. Start/end markers and class notes also lack
+      // independent Mermaid IDs: do not silently duplicate only part of a pick.
+      const originals = nodes.filter((n) => selected.has(n.id) || hasSelectedAncestor(n));
+      if (kind === "sequence" || originals.some((n) => isStateMarker(n) || n.type === "note"))
+        return false;
+      const taken = new Set(byId.keys());
+      const idMap = new Map<string, string>();
+      for (const { id } of originals) {
+        let i = 2;
+        let candidate = `${id}_${i}`;
+        while (taken.has(candidate)) candidate = `${id}_${++i}`;
+        taken.add(candidate);
+        idMap.set(id, candidate);
+      }
+      const newNodes = originals.map((n): AnyNode => {
+        const copy = structuredClone(n);
+        const id = idMap.get(n.id)!;
+        const parentCopyId = n.parentId ? idMap.get(n.parentId) : undefined;
+        if (copy.type === "requirement") copy.data.label = id;
+        if (isGroup(copy)) copy.data.subgraphId = id;
+        return {
+          ...copy,
+          id,
+          parentId: parentCopyId ?? n.parentId,
+          // Children slide with the cloned parent rather than twice.
+          position: parentCopyId ? copy.position : offset(copy.position),
+          selected: selected.has(n.id),
+          dragging: false,
+        };
+      });
+      const usedEdgeIds = new Set(edges.map(({ id }) => id));
+      let edgeIndex = edges.length;
+      const newEdges = edges.flatMap((e) => {
+        const source = idMap.get(e.source);
+        const target = idMap.get(e.target);
+        if (!source || !target) return [];
+        let id: string;
+        do {
+          id = `e${edgeIndex++}_${source}_${target}`;
+        } while (usedEdgeIds.has(id));
+        usedEdgeIds.add(id);
+        const clone = structuredClone(e);
+        if (clone.data?.points) clone.data.points = clone.data.points.map(offset);
+        return [presentEdge(kind, { ...clone, id, source, target, selected: false })];
+      });
+      set({
+        nodes: [...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)), ...newNodes],
+        edges: annotateParallel(kind, [
+          ...edges.map((e) => (e.selected ? { ...e, selected: false } : e)),
+          ...newEdges,
+        ]),
+      });
+      regenerate({ metadataSource: copyCustomNodes(code, code, idMap) });
+      return true;
     },
 
     copiedPart: () => {
@@ -2606,7 +2990,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     duplicateNode: (id) => {
       const { nodes, kind } = get();
       const node = nodes.find((n) => n.id === id);
-      if (!node || isGroup(node)) return;
+      if (!node || isGroup(node) || isStateMarker(node)) return;
       const taken = new Set(nodes.map((n) => n.id));
       let i = 2;
       let newId = `${id}_${i}`;
@@ -2630,7 +3014,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
     removeFromGroup: (id) => {
       const { nodes } = get();
       const node = nodes.find((n) => n.id === id);
-      if (!node?.parentId) return;
+      if (!node?.parentId || isStateMarker(node)) return;
       const byId = new Map(nodes.map((n) => [n.id, n]));
       let x = node.position.x;
       let y = node.position.y;

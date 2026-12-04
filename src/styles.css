@@ -89,15 +89,21 @@ body,
 #root {
   margin: 0;
   height: 100%;
+  /* The document is the viewport, not a second scroll surface. */
+  overflow: hidden;
+  overflow: clip;
   font-family: "Segoe UI", system-ui, sans-serif;
   background: var(--bg);
   color: var(--text);
 }
 
 .app {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
+  overflow: hidden;
+  overflow: clip;
 }
 
 /* ---------- toolbar ----------
@@ -211,86 +217,6 @@ body,
 .menu-popover > button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
-}
-
-/* The item whose value the canvas already holds — the arrangements menu ticks
-   whichever one last rearranged it. The tick rides at the far end of the row
-   so the names keep their alignment whether or not one of them is marked. */
-.menu-popover > button.current {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.menu-tick {
-  color: var(--accent);
-  font-size: 12px;
-}
-
-/* A heading inside a panel — not an item, so it takes no focus and is not
-   one of the things the arrow keys walk through. */
-.menu-heading {
-  padding: 2px 9px 4px;
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
-/* What an arrangement does, shown beside the list rather than under it: the
-   panel must not change height as the pointer moves down it, or the item
-   under the pointer slides out from under the pointer. Logical inset, so in
-   RTL it appears on the other side without a second rule. */
-.layout-menu .layout-hint {
-  position: absolute;
-  top: 6px;
-  inset-inline-end: calc(100% + 6px);
-  width: 168px;
-  padding: 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow);
-}
-
-.layout-hint p {
-  margin: 6px 2px 0;
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: var(--text-dim);
-}
-
-.layout-preview {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: var(--bg);
-  border-radius: var(--r);
-}
-
-/* The schematic speaks the canvas's own vocabulary — a filled box with a
-   border, a dashed frame for a group, a plain line for a connection — so that
-   what it promises is recognisably what arrives. */
-.lp-box {
-  fill: var(--panel-2);
-  stroke: var(--accent);
-  stroke-width: 1;
-}
-.lp-frame {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 1;
-  stroke-dasharray: 3 2;
-}
-.lp-link {
-  stroke: var(--text-dim);
-  stroke-width: 1.2;
-}
-
-/* The arrangement menu carries a word rather than the overflow glyph, so it
-   opts out of the square footprint the glyph-only triggers share. */
-.layout-menu > button {
-  width: auto;
-  padding: 0 10px !important;
-  font-size: 12.5px;
 }
 
 .menu-field {
@@ -745,10 +671,14 @@ body.resizing-side {
    left column and shoved the canvas sideways mid-edit — the columns have to
    hold still across a change that is about the diagram, not the window. */
 .palette {
+  /* Keep the visually hidden Icon Import inputs in this scroll container.
+     Otherwise their absolute static positions can extend the document. */
+  position: relative;
   width: 170px;
   background: var(--panel);
   border-right: 1px solid var(--border);
   overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .palette-hint {
@@ -3464,6 +3394,7 @@ body.resizing-side {
   padding-bottom: 12px;
   max-height: 40%;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 /* Below the drawer breakpoint the code panel and the inspector share one
@@ -5434,4 +5365,321 @@ body.resizing-side {
 }
 .icon-cell .remove:hover {
   color: var(--danger, #d64545);
+}
+
+.custom-node-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.custom-node-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.custom-node-panel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.custom-node-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.custom-node-library {
+  padding: 10px 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.custom-node-library-header {
+  display: grid;
+  gap: 6px;
+}
+
+.custom-node-library .panel-title,
+.custom-node-batch .panel-title {
+  padding: 0;
+  margin: 0;
+}
+
+.custom-node-library .palette-hint {
+  padding: 0;
+  margin: 8px 0;
+}
+
+.custom-node-library button,
+.custom-node-batch button,
+.custom-node-dialog button {
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+
+.custom-node-library button:not(:disabled):hover,
+.custom-node-batch button:not(:disabled):hover,
+.custom-node-dialog button:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
+.custom-node-library button:focus-visible,
+.custom-node-batch button:focus-visible,
+.custom-node-dialog :is(button, input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.custom-node-library button:disabled,
+.custom-node-batch button:disabled,
+.custom-node-dialog button:disabled {
+  opacity: 0.55;
+}
+
+.custom-node-library .custom-node-new {
+  justify-self: start;
+  color: var(--accent);
+}
+
+.custom-node-type-list {
+  list-style: none;
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+
+.custom-node-type-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px;
+}
+
+.custom-node-library .custom-node-insert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}
+
+.custom-node-insert > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-node-insert svg,
+.custom-node-edit svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.custom-node-plus {
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+
+.custom-node-library .custom-node-edit {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+}
+
+.modal.custom-node-dialog {
+  width: min(500px, 94vw);
+  max-height: min(85vh, 760px);
+  overflow: auto;
+}
+
+.custom-node-dialog .custom-node-editor {
+  padding: 0 16px 16px;
+}
+
+.custom-node-dialog > .field-hint {
+  margin: 6px 16px 12px;
+}
+
+.custom-node-dialog fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.custom-node-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.custom-node-dialog :is(input, select) {
+  min-width: 0;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.custom-node-dialog fieldset button {
+  justify-self: start;
+}
+
+.custom-node-dialog button[type="submit"]:not(:disabled) {
+  color: white;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.custom-node-batch {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.custom-node-batch p {
+  margin: 0;
+}
+
+.custom-node-shape-hint {
+  margin: 0;
+}
+
+.custom-node-insert svg path {
+  stroke-width: 2.5;
+}
+
+.node-fields-drawer {
+  flex: none;
+  max-height: 36%;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  border-bottom: 1px solid var(--border);
+}
+
+.node-fields-drawer summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--text-dim);
+  padding: 7px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.node-fields-drawer-body {
+  padding: 4px 12px 9px;
+}
+
+.node-fields-drawer-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 8px;
+  font-size: 12px;
+}
+
+.node-fields-drawer-body label.check {
+  flex-direction: row;
+  align-items: center;
+}
+
+.node-fields-drawer-body :is(input:not([type="checkbox"]), select) {
+  min-width: 0;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+/* Rectangular outlines preserve native UML tables, lifelines, glyphs and handles. */
+:is(
+  .table-node,
+  .state-node,
+  .service-node,
+  .c4-node,
+  .participant-head
+)[data-native-outline="square"] {
+  border-radius: 0;
+}
+:is(
+  .table-node,
+  .state-node,
+  .service-node,
+  .c4-node,
+  .participant-head
+)[data-native-outline="round"] {
+  border-radius: 10px;
+}
+:is(
+  .table-node,
+  .state-node,
+  .service-node,
+  .c4-node,
+  .participant-head
+)[data-native-outline="stadium"] {
+  border-radius: 22px;
+}
+
+/* Previews are screen-space overlays: they never intercept a canvas click. */
+.cadence-ghost-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 7;
+  pointer-events: none;
+}
+.cadence-ghost-layer path,
+.cadence-ghost-layer rect {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  fill: none;
+}
+.cadence-ghost-layer rect {
+  fill: var(--panel-2);
+  fill-opacity: 0.55;
+}
+.cadence-stamp,
+.cadence-mode-hint {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 6px 10px;
+  font-size: 12px;
+  max-width: min(360px, 80%);
+}
+.cadence-stamp {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.cadence-mode-hint {
+  inset-inline-start: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+}
+.canvas-wrap[data-cadence-mode]:not(.panning) .react-flow__pane {
+  cursor: crosshair;
 }

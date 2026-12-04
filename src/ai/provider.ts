@@ -1,3 +1,4 @@
+import { compatibleProvider } from "./compatible";
 import { hostSynced, LOCAL_CONNECTION_ID, useAiEngine } from "./engine";
 import { hostAi, hostProvider } from "./hostBridge";
 import { fakeProvider } from "./fake";
@@ -22,7 +23,8 @@ let local: AiProvider | null = null;
 export function getProvider(onStatus?: (status: LocalStatus) => void): AiProvider | null {
   // A local server is chosen at run time and works in every build; the
   // settings are read per request, so an edited address takes effect at once.
-  const { engine, server, connections, connectionId } = useAiEngine.getState();
+  const { engine, server, compatible, connections, connectionId } = useAiEngine.getState();
+  if (engine === "compatible") return compatibleProvider({ ...compatible });
   const ai = hostAi();
   if (engine === "remote") {
     const connection = connections.find((c) => c.id === connectionId);
@@ -37,6 +39,7 @@ export function getProvider(onStatus?: (status: LocalStatus) => void): AiProvide
       ? hostProvider(ai, LOCAL_CONNECTION_ID, server.model, hostSynced)
       : serverProvider({ ...server });
   }
+  if (import.meta.env.VITE_ARCHYNE_HOSTED === "1") return null;
   if (aiMode() === "stub") return fakeProvider;
   if (aiMode() === "local") {
     local ??= workerEngine({ onStatus });

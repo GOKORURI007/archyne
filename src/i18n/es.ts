@@ -1,6 +1,12 @@
-import type { Messages } from "./en";
+import { cadenceEnglish, customNodeEnglish, type Messages } from "./en";
 
 export const messages: Messages = {
+  ...customNodeEnglish,
+  ...cadenceEnglish,
+  "customNode.person": "Persona",
+  "customNode.name": "Nombre",
+  "customNode.age": "Edad",
+  "customNode.unknown": "Tipo de nodo desconocido: {type}. Se conservan los metadatos.",
   "app.name": "Archyne",
   "app.tagline": "editor visual de diagramas",
   "app.loading": "cargando el motor de diagramas…",
@@ -163,7 +169,7 @@ export const messages: Messages = {
   "canvas.summary":
     "{kind}. Nodos: {nodes}. Grupos: {groups}. Conexiones: {edges}. Este lienzo es visual; la pestaña Esquema enumera cada nodo y sus conexiones como texto.",
   "canvas.keyboardHelp":
-    "Pulsa Tab para moverte entre nodos. Pulsa C sobre un nodo para iniciar una conexión, luego Intro sobre otro nodo para completarla, o Escape para cancelar. Pulsa Suprimir para eliminar el nodo seleccionado.",
+    "Pulsa Tab para moverte entre nodos. Pulsa W sobre un nodo para iniciar una conexión, luego Intro sobre otro nodo para completarla, o Escape para cancelar. Pulsa Suprimir para eliminar el nodo seleccionado.",
   "canvas.connectStart": "Conectando desde {name}. Ve a otro nodo y pulsa Intro.",
   "canvas.connectDone": "{from} conectado con {to}.",
   "canvas.connectCancelled": "Conexión cancelada.",

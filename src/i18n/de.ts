@@ -1,6 +1,12 @@
-import type { Messages } from "./en";
+import { cadenceEnglish, customNodeEnglish, type Messages } from "./en";
 
 export const messages: Messages = {
+  ...customNodeEnglish,
+  ...cadenceEnglish,
+  "customNode.person": "Person",
+  "customNode.name": "Name",
+  "customNode.age": "Alter",
+  "customNode.unknown": "Unbekannter Knotentyp: {type}. Metadaten bleiben erhalten.",
   "app.name": "Archyne",
   "app.tagline": "visueller Diagramm-Editor",
   "app.loading": "Diagramm-Engine wird geladen…",
@@ -164,7 +170,7 @@ export const messages: Messages = {
   "canvas.summary":
     "{kind}. Knoten: {nodes}. Gruppen: {groups}. Verbindungen: {edges}. Diese Zeichenfläche ist visuell; die Registerkarte Gliederung listet jeden Knoten und seine Verbindungen als Text auf.",
   "canvas.keyboardHelp":
-    "Mit Tab zwischen Knoten wechseln. Auf einem Knoten C drücken, um eine Verbindung zu beginnen, dann auf einem anderen Knoten Eingabe, um sie abzuschließen, oder Escape zum Abbrechen. Entf löscht den ausgewählten Knoten.",
+    "Mit Tab zwischen Knoten wechseln. Auf einem Knoten W drücken, um eine Verbindung zu beginnen, dann auf einem anderen Knoten Eingabe, um sie abzuschließen, oder Escape zum Abbrechen. Entf löscht den ausgewählten Knoten.",
   "canvas.connectStart":
     "Verbindung ab {name}. Zu einem anderen Knoten wechseln und Eingabe drücken.",
   "canvas.connectDone": "{from} mit {to} verbunden.",

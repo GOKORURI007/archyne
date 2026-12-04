@@ -509,6 +509,7 @@ export type FlowEdge = Edge<FlowEdgeData>;
 /** What a palette item drops onto the canvas. */
 export type NodeSeed =
   | { type: "shape"; shape: Shape }
+  | { type: "custom"; typeId: string }
   | { type: "state"; stateType: StateType }
   | { type: "entity" }
   | { type: "class" }

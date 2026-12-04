@@ -1,3 +1,4 @@
+import { NodeFieldsDrawer } from "./components/CustomNodeFields";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Toolbar } from "./components/Toolbar";
@@ -270,6 +271,7 @@ export default function App() {
           <SideResizer targetRef={sideRef} />
           <aside ref={sideRef} className="side" aria-label={t("panel.sourceAndInspector")}>
             <CodePanel />
+            <NodeFieldsDrawer />
             <Inspector />
           </aside>
           {/* Only rendered while a drawer is open, and only reachable at the
