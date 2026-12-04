@@ -40,7 +40,7 @@ try {
 
   await page.goto(codeUrl(fixture));
   await node.waitFor();
-  assert.equal(await method.inputValue(), "auto");
+  assert.equal(await method.inputValue(), "layered");
   assert.deepEqual(
     await method
       .locator("option")
@@ -59,13 +59,13 @@ try {
   const original = await transform();
   await layout.click();
   await waitMoved(original);
-  const automatic = await transform();
-  assert.equal(await method.inputValue(), "auto");
+  const hierarchical = await transform();
+  assert.equal(await method.inputValue(), "layered");
   assert.equal(await layout.getAttribute("aria-expanded"), null);
   await method.selectOption("force");
-  assert.equal(await transform(), automatic);
+  assert.equal(await transform(), hierarchical);
   await layout.click();
-  await waitMoved(automatic);
+  await waitMoved(hierarchical);
   assert.equal(await method.inputValue(), "force");
   assert.equal(await direction.inputValue(), "LR");
   for (const width of [1680, 800, 641]) {

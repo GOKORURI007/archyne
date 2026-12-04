@@ -6,7 +6,7 @@ import { useGraphStore } from "../store";
 // Keeping it outside Toolbar lets the app-level keyboard command use the
 // same value even when the narrow overflow menu is closed.
 export const useCadenceArrangement = create<{ arrangement: Arrangement }>(() => ({
-  arrangement: "auto",
+  arrangement: "layered",
 }));
 
 /** Shared action for the toolbar button and its keyboard shortcut. */

@@ -22,9 +22,9 @@ afterEach(() => {
 });
 
 describe("shared arrangement action", () => {
-  it("runs the picker value on demand without arranging on selection", () => {
+  it("defaults to hierarchical and runs the picker value only on demand", () => {
     runCurrentArrangement();
-    expect(runAutoLayout).toHaveBeenLastCalledWith("auto");
+    expect(runAutoLayout).toHaveBeenLastCalledWith("layered");
 
     useCadenceArrangement.setState({ arrangement: "mrtree" });
     expect(runAutoLayout).toHaveBeenCalledTimes(1);
