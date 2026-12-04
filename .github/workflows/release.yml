@@ -1,237 +1,119 @@
-name: Release
+name: Windows desktop release
 
-# Publishing is driven by a tag, so what ships is always a commit that exists
-# in history rather than whatever happened to be on a maintainer's laptop.
-#
-# The npm publish uses **trusted publishing**: npm accepts it because of an
-# OIDC token minted for this exact workflow, not because of a secret stored
-# here. It also produces **provenance** — a signed, public attestation linking
-# the tarball to this workflow, this commit and this repository, recorded in a
-# transparency log. A consumer can then verify that the package on the
-# registry was built from the source they are reading, which is the specific
-# supply-chain question an enterprise reviewer asks about a small package.
-#
-# The trusted publisher is registered on npmjs.com against this filename. If
-# this file is ever renamed, the publish will start failing until the setting
-# there is updated to match.
-#
-# The desktop installers are attached to the GitHub Release itself, not left
-# as workflow artifacts. Artifacts expire, require a login to download, and
-# are not linked from the Releases page — which makes them useless as the
-# answer to "where do I get the app".
-#
-# The trigger is `v[0-9]*` and not `v*` on purpose. `v*` matches `vscode-v0.1.0`
-# and `render-v0.1.0` as happily as `v0.3.0`, so tagging any *other* artifact
-# with a name beginning with `v` would fire this workflow and publish whatever
-# `package.json` reads at that moment — burning a version number on npm, which
-# cannot be undone. Requiring a digit after the `v` leaves this workflow with
-# only the application's own tags. `publish-extension.yml` matches `ext-v*`
-# precisely so it never collides here.
 on:
   push:
     tags: ["v[0-9]*"]
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - electron-builder.yml
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to build a release from (e.g. v0.2.0)
-        required: true
 
 permissions:
   contents: read
 
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Re-run the full check suite
-    runs-on: ubuntu-latest
+  windows:
+    name: Build Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm run size
-      - run: npm run audit
-      - run: npm run notices:check
-      - run: npm run mcp:smoke
-
-  # Created as a draft so nobody can download a release whose installers are
-  # still building. The last job flips it live once every asset is attached.
-  draft:
-    name: Draft the release
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0 # release notes are generated from history
-
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Not marked as a prerelease, even though every Archyne release so
-          # far is an alpha — because on GitHub the two are exclusive, whatever
-          # the API's separate `make_latest` field suggests. Setting both was
-          # tried: the request is accepted, the flag has no effect, and
-          # /releases/latest answers 404 — no latest release exists at all.
-          #
-          # That link is where the README sends anyone after a desktop
-          # installer, so the choice is between a badge and a working
-          # download. The version string carries the warning the badge would
-          # have: `v0.3.1-alpha.1` says alpha in the title, the tag, the
-          # filename of every installer, and the release notes.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; reusing it."
-          else
-            gh release create "$TAG" --draft --latest \
-              --title "Archyne $TAG" --generate-notes
-          fi
-
-  desktop:
-    name: Desktop installers
-    needs: draft
-    strategy:
-      # One platform failing must not deny the others their installers; a
-      # partial release beats none, and the missing one is obvious.
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: --win
-          - os: macos-latest
-            target: --mac
-          - os: ubuntu-latest
-            target: --linux
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-
-      # NOTE: these builds are **unsigned**. Windows SmartScreen warns and
-      # macOS Gatekeeper refuses outright; .github/release-preamble.md tells
-      # users so on the release page itself. Signing needs a Windows
-      # certificate in CSC_LINK/CSC_KEY_PASSWORD and Apple notarisation
-      # credentials; once those secrets exist, this note goes away.
-      - run: npx electron-builder ${{ matrix.target }} --publish never
-
-      # bash on every runner, so one glob list covers all three platforms:
-      # the patterns that do not apply simply match nothing.
-      - name: Attach the installers to the release
+      - name: Set installer version
+        id: version
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          shopt -s nullglob
-          files=(release/*.exe release/*.dmg release/*.zip release/*.AppImage release/*.deb)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::electron-builder produced no installer for ${{ matrix.os }}"
-            ls -la release/ || true
-            exit 1
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            node -e 'const v = process.argv[1]; if (require("semver").valid(v) !== v) throw Error("Expected a version tag such as v1.5.0 or v1.5.0-rc.1");' "$version"
+            npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
           fi
-          printf 'uploading %s\n' "${files[@]}"
-          gh release upload "$TAG" "${files[@]}" --clobber
-
-  npm:
-    name: Publish to npm
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # The whole mechanism: the job mints a short-lived OIDC token that npm
-      # verifies against the trusted publisher registered for this package.
-      # There is no long-lived credential in this repository to leak, and
-      # none to rotate when it expires.
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+          prerelease=false
+          if [[ "$version" == *-* ]]; then prerelease=true; fi
+          printf 'version=%s\nprerelease=%s\n' "$version" "$prerelease" >> "$GITHUB_OUTPUT"
+      - run: npm run desktop:build -- --x64 --publish never
+      - name: Stage the installer and its checksum
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $name = "Archyne-Setup-$env:VERSION.exe"
+          $installer = Get-Item -LiteralPath "release/$name" -ErrorAction Stop
+          if ($installer.Length -le 0) { throw "Installer is empty: $name" }
+          New-Item -ItemType Directory -Path windows-dist | Out-Null
+          Copy-Item -LiteralPath $installer.FullName -Destination "windows-dist/$name"
+          $hash = (Get-FileHash -LiteralPath "windows-dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -LiteralPath windows-dist/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
-          # npm's own guidance for release builds: a restored cache is not
-          # worth the chance of it influencing what gets published.
-          package-manager-cache: false
+          name: archyne-windows-x64
+          path: windows-dist/
+          if-no-files-found: error
 
-      # Trusted publishing needs npm 11.5.1 or newer, and Node 22 ships
-      # npm 10. Without this step the publish fails on a version check.
-      - run: npm install -g npm@latest
-      - run: npm --version
-
-      - run: npm ci
-
-      # No --provenance: publishing this way generates the attestation
-      # automatically. No token either — that is the point.
-      # `prepublishOnly` builds dist/, which `files` ships.
-      #
-      # **Published to `latest`, alpha or not.** This used to go to `next`, on
-      # the reasoning that `npx archyne` should not hand a stranger a
-      # prerelease. That reasoning assumed a stable release existed to hand
-      # them instead; there has never been one, so `latest` sat on
-      # 0.1.0-alpha.1 — the build from before the import subsystem — and every
-      # newcomer got the oldest thing published rather than the safest.
-      #
-      # It has to happen here rather than as a `dist-tag` step afterwards:
-      # trusted publishing authorises `npm publish`, and nothing else. Moving
-      # a tag needs a real token, which would put back the long-lived
-      # credential this whole arrangement exists to avoid.
-      #
-      # `next` is left where it stands and is no longer maintained.
-      #
-      # **`--tag latest` is named rather than left to the default**, because for
-      # a prerelease version there is no default: npm refuses a bare publish of
-      # anything carrying a suffix — "You must specify a tag using --tag when
-      # publishing a prerelease version" — precisely so that landing an alpha on
-      # `latest` has to be somebody's decision. It is this project's decision,
-      # for the reason above, and this is where it is stated. Dropping the flag
-      # is what made 0.3.2-alpha.1's first release run fail on this step, with
-      # the GitHub release and both extension registries already served.
-      - name: Publish
-        run: npm publish --tag latest
-
-  # Deliberately does not wait on the npm job: a registry problem should not
-  # withhold the desktop downloads. That job failing still turns the run red,
-  # which is the signal that npm needs attention.
   publish:
-    name: Publish the release
-    needs: desktop
-    # `fail-fast: false` above is pointless if one platform failing still
-    # withholds the release, which is what a plain `needs:` does. Run anyway,
-    # then refuse only if *nothing* was attached.
-    if: ${{ !cancelled() }}
+    name: Publish the GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: windows
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Prepend the download notes and publish
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: archyne-windows-x64
+          path: windows-dist
+      - name: Verify and publish
+        shell: bash
+        working-directory: windows-dist
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+          PRERELEASE: ${{ needs.windows.outputs.prerelease }}
         run: |
-          count=$(gh release view "$TAG" --json assets -q '.assets | length')
-          if [ "$count" -eq 0 ]; then
-            echo "::error::No installers were attached to $TAG; leaving it as a draft."
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          installer="Archyne-Setup-$VERSION.exe"
+          test "$tag" = "v$VERSION"
+          test -s "$installer"
+          sha256sum --check SHA256SUMS.txt
+
+          release_json="$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,assets 2>/dev/null || true)"
+          if [[ -n "$release_json" ]] && [[ "$(jq -r '.isDraft' <<< "$release_json")" == "false" ]]; then
+            if jq -e --arg installer "$installer" \
+              '([.assets[].name] | index($installer)) != null and ([.assets[].name] | index("SHA256SUMS.txt")) != null' \
+              <<< "$release_json" > /dev/null; then
+              echo "Release $tag is already published; keeping its existing assets."
+              exit 0
+            fi
+            echo "::error::Release $tag is already public but does not have both expected assets; it was not changed."
             exit 1
           fi
-          echo "$count asset(s) attached."
-          gh release view "$TAG" --json body -q .body > generated-notes.md
-          cat .github/release-preamble.md generated-notes.md > release-notes.md
-          gh release edit "$TAG" --notes-file release-notes.md --draft=false
-          echo "Published: $(gh release view "$TAG" --json url -q .url)"
+
+          if [[ -z "$release_json" ]]; then
+            flags=()
+            if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Archyne $tag" --generate-notes \
+              --notes 'Windows x64 NSIS installer. This build is unsigned; Windows SmartScreen may display a warning.' \
+              "${flags[@]}"
+          fi
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$installer" SHA256SUMS.txt --clobber
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json url -q .url

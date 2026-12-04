@@ -47,6 +47,8 @@ permissions:
 
 jobs:
   publish:
+    # The public registry publisher belongs to upstream, not a fork.
+    if: github.repository == 'archyne/archyne' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)
     name: Package and publish
     runs-on: ubuntu-latest
     steps:
