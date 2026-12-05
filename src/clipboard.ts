@@ -158,6 +158,10 @@ export function pasteFrom(data: DataTransfer | null, at: { x: number; y: number 
   const text = data?.getData("text/plain") ?? "";
   const image = data ? [...data.files].find((f) => f.type.startsWith("image/")) : undefined;
   const ours = isOurs(text);
+  if (s.projectTypes) {
+    if (ours && !lastWhole) s.pasteClipboard();
+    return;
+  }
   if (image && !ours) {
     void placePicture(image, at);
     return;

@@ -265,7 +265,15 @@ export function TypeEditorDialog({
   );
 }
 
-function CustomNodePanel({ id, shape }: { id: string; shape?: Shape }) {
+export function CustomNodePanel({
+  id,
+  shape,
+  valuesOnly = false,
+}: {
+  id: string;
+  shape?: Shape;
+  valuesOnly?: boolean;
+}) {
   const t = useT();
   const code = useGraphStore((s) => s.code);
   const save = useGraphStore((s) => s.setCustomNode);
@@ -288,7 +296,7 @@ function CustomNodePanel({ id, shape }: { id: string; shape?: Shape }) {
   if (!node && types.size === 0) return null;
   return (
     <section className="custom-node-panel" aria-label={t("customNode.section")}>
-      {!node && (
+      {!valuesOnly && !node && (
         <label>
           {t("customNode.useType")}
           <select
@@ -309,7 +317,7 @@ function CustomNodePanel({ id, shape }: { id: string; shape?: Shape }) {
           </select>
         </label>
       )}
-      {node && graphNode && (
+      {!valuesOnly && node && graphNode && (
         <label>
           {t("customNode.nodeShape")}
           <select

@@ -1,3 +1,6 @@
+import { ProjectPalette, ProjectFields } from "./components/ProjectPalette";
+import type { RestrictedTool } from "./restrictedProfile";
+import { isRestrictedEmbed } from "./host";
 import { NodeFieldsDrawer } from "./components/CustomNodeFields";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
@@ -33,6 +36,9 @@ import { watchDisk } from "./diskWatch";
 import { copyNow } from "./clipboard";
 
 export default function App() {
+  const restricted = isRestrictedEmbed();
+  const [tools, setTools] = useState<RestrictedTool[] | null>(null);
+  const drafting = useGraphStore((s) => s.sourceDraft !== null);
   const applyCode = useGraphStore((s) => s.applyCode);
   // Declared above the effects that reference it, not alongside the other
   // render-time reads further down.
@@ -51,8 +57,8 @@ export default function App() {
   }, [applyCode]);
 
   useEffect(() => {
-    if (isEmbedded()) initEmbedBridge();
-  }, []);
+    if (isEmbedded()) return initEmbedBridge(restricted ? setTools : undefined);
+  }, [restricted]);
 
   useEffect(() => {
     // Pick up a file the desktop shell was launched with. No-op on the web.
@@ -99,7 +105,7 @@ export default function App() {
 
   useEffect(() => {
     // Dev-only hooks for browser-driven e2e tests (see tests/e2e-export.mts).
-    if (!import.meta.env.DEV) return;
+    if (!import.meta.env.DEV || isRestrictedEmbed()) return;
     (window as unknown as Record<string, unknown>).__graphTest = {
       ready: () => {
         const s = useGraphStore.getState();
@@ -155,6 +161,8 @@ export default function App() {
       const el = e.target as HTMLElement;
       if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable) return;
       const s = useGraphStore.getState();
+
+      if (isRestrictedEmbed() && (!s.projectTypes || s.sourceDraft !== null)) return;
 
       // Unmodified keys first: the shortcut sheet, and nudging the selection.
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -238,6 +246,8 @@ export default function App() {
   const sideRef = useRef<HTMLElement>(null);
   const t = useT();
 
+  if (restricted && !tools) return <p role="status">{t("app.loading")}</p>;
+
   return (
     <ReactFlowProvider>
       {!booted && (
@@ -247,8 +257,13 @@ export default function App() {
           <div className="splash-sub">{t("app.loading")}</div>
         </div>
       )}
-      <div className="app">
-        <Toolbar />
+      <div className={restricted ? "app project-preset" : "app"}>
+        <Toolbar restricted={restricted} drafting={drafting} />
+        {tools && (
+          <div inert={drafting}>
+            <ProjectPalette tools={tools} />
+          </div>
+        )}
         <div
           className={`main${paletteOpen ? " palette-open" : ""}${sideOpen ? " side-open" : ""}`}
           // Unset until the divider is dragged, so the stylesheet's own
@@ -257,11 +272,12 @@ export default function App() {
             sideWidth === null ? undefined : ({ "--side-w": `${sideWidth}px` } as CSSProperties)
           }
         >
-          <Palette />
+          {!restricted && <Palette />}
           {/* The tab strip belongs to the diagram, not to the window, so it
               spans the canvas column rather than the whole application. */}
-          <div className="canvas-column">
-            <CanvasView />
+          <div className="canvas-column" inert={drafting}>
+            <CanvasView restricted={restricted} />
+            {tools && <ProjectFields tools={tools} />}
             {/* A host binds this window to one of its documents, so a strip
                 offering to switch to another is not just spare furniture: the
                 one you switched to would be sent back as an edit to the file
@@ -270,13 +286,13 @@ export default function App() {
           </div>
           <SideResizer targetRef={sideRef} />
           <aside ref={sideRef} className="side" aria-label={t("panel.sourceAndInspector")}>
-            <CodePanel />
-            <NodeFieldsDrawer />
-            <Inspector />
+            <CodePanel restricted={restricted} />
+            {!restricted && <NodeFieldsDrawer />}
+            <Inspector restricted={restricted} drafting={drafting} />
           </aside>
           {/* Only rendered while a drawer is open, and only reachable at the
               narrow breakpoint where drawers exist. */}
-          {(paletteOpen || sideOpen) && (
+          {!restricted && (paletteOpen || sideOpen) && (
             <>
               <button
                 type="button"

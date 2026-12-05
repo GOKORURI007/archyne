@@ -1,4 +1,5 @@
 import { isStateMarker, stateMarkerConnectionIssue, stateMarkerId } from "./model/kinds/state";
+import { prepareProjectSource, carryProjectComments } from "./restrictedProfile";
 import { t } from "./i18n";
 import { isPresetKind, presetPatch } from "./model/customNodePreset";
 import {
@@ -406,6 +407,11 @@ export function renameRequirements(
 }
 
 export interface GraphState {
+  projectTypes: CustomNodeType[] | null;
+  sourceDraft: string | null;
+  flushSourceDraft: () => Promise<void>;
+  readProjectCode: () => Promise<string>;
+  beginProjectLoad: () => void;
   code: string;
   kind: DiagramKind;
   nodes: AnyNode[];
@@ -523,6 +529,7 @@ export interface GraphState {
   applyCode: (
     code: string,
     opts?: {
+      restrictedLoad?: CustomNodeType[];
       forceLayout?: boolean;
       record?: boolean;
       /**
@@ -675,7 +682,10 @@ export interface GraphState {
    * and rewrite the document each time. The gesture ends here instead.
    */
   commitWaypoints: () => void;
-  addNode: (seed: NodeSeed, position: { x: number; y: number }) => void;
+  addNode: (seed: NodeSeed, position: { x: number; y: number }, options?: {
+    nodeId?: "start" | "End";
+    label?: string;
+  }) => void;
   /**
    * Change what a node holds. `burst` names a gesture that sends many
    * changes — dragging through a colour picker sends one per pointer move —
@@ -858,6 +868,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
   let past: string[] = [];
   let future: string[] = [];
   let lastEditorEdit = 0;
+  let validatedProjectCode: string | null = null;
+  let draftParse: { revision: number; done: Promise<void> } | undefined;
   /** The last change sent as part of a gesture, and when — see `updateNodeData`. */
   let lastBurst: { key: string; at: number } | null = null;
   const syncHistoryFlags = () => set({ canUndo: past.length > 0, canRedo: future.length > 0 });
@@ -999,7 +1011,9 @@ export const useGraphStore = create<GraphState>((set, get) => {
     set({ code: updated });
     persist(updated);
     clearTimeout(parseTimer);
-    void get().applyCode(updated, { editing: true });
+    // Project field edits only change comments. The field form reads those
+    // directly, so there is no graph to rebuild over a subsequent canvas edit.
+    if (!get().projectTypes) void get().applyCode(updated, { editing: true });
   }
 
   /** Rebuild the mermaid text from the canvas (structural change). */
@@ -1010,7 +1024,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
     // Guarding here covers every edit path at once.
     if (get().unsupported) return;
     if (opts?.record !== false) record(get().code);
-    const code = codeFor(get().nodes, get().edges, opts?.metadataSource);
+    const serialized = codeFor(get().nodes, get().edges, opts?.metadataSource);
+    const code = get().projectTypes ? carryProjectComments(get().code, serialized) : serialized;
     set({ code, parseError: null });
     persist(code);
   };
@@ -1127,6 +1142,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
   };
 
   return {
+    projectTypes: null,
+    sourceDraft: null,
     code: "",
     kind: "flowchart",
     nodes: [],
@@ -1171,7 +1188,60 @@ export const useGraphStore = create<GraphState>((set, get) => {
       if (edge) get().selectOnly(edge.id, "edge");
     },
 
+    beginProjectLoad: () => {
+      clearTimeout(parseTimer);
+      ++applySeq;
+      validatedProjectCode = null;
+      set({ sourceDraft: null, projectTypes: null });
+    },
+
+    flushSourceDraft: async () => {
+      clearTimeout(parseTimer);
+      const draft = get().sourceDraft;
+      if (draft === null) return;
+      if (draftParse?.revision !== applySeq) {
+        const done = get().applyCode(draft, { editing: true });
+        draftParse = { revision: applySeq, done };
+      }
+      await draftParse.done;
+    },
+
+    readProjectCode: async () => {
+      // A host Apply can land between a keystroke and the parse debounce.
+      // Validate the exact revision being returned, including canvas edits.
+      const profile = get().projectTypes;
+      if (!profile) throw new Error("No project loaded.");
+      while (get().projectTypes === profile) {
+        const { sourceDraft, code } = get();
+        if (sourceDraft !== null) {
+          await get().flushSourceDraft();
+          if (get().sourceDraft === sourceDraft && get().parseError)
+            throw new Error(get().parseError!);
+          continue;
+        }
+        if (code === validatedProjectCode) return code;
+        try {
+          prepareProjectSource(code, await parseDiagram(code), profile);
+        } catch (err) {
+          if (code === get().code && get().sourceDraft === null) throw err;
+          continue;
+        }
+        if (code === get().code && get().sourceDraft === null && get().projectTypes === profile) {
+          validatedProjectCode = code;
+          return code;
+        }
+      }
+      throw new Error("The project changed during validation.");
+    },
+
     setCodeFromEditor: (code) => {
+      if (get().projectTypes) {
+        ++applySeq;
+        clearTimeout(parseTimer);
+        set({ sourceDraft: code, parseError: null });
+        parseTimer = setTimeout(() => void get().flushSourceDraft(), 300);
+        return;
+      }
       // Group typing bursts into one history entry.
       const now = Date.now();
       if (now - lastEditorEdit > 900) record(get().code);
@@ -1191,6 +1261,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     applyCode: async (code, opts) => {
+      if (opts?.restrictedLoad) clearTimeout(parseTimer);
+      const types = opts?.restrictedLoad ?? get().projectTypes;
       if (opts?.record) record(get().code);
       // The document this source is for: the one active now, when the load
       // starts. Not when it ends — by then another may have been opened.
@@ -1207,6 +1279,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
       try {
         const parsed = await parseDiagram(code);
         if (overtaken()) return;
+        if (types) code = prepareProjectSource(code, parsed, types,
+          opts?.editing ? get() : undefined);
         let positions = opts?.forceLayout ? null : readPositions(code);
         let nodes = placeNodes(parsed.nodes, positions ?? {}, parsed.kind);
         if (!positions && parsed.kind !== "sequence") {
@@ -1228,7 +1302,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
             .nodes.filter((n) => n.selected)
             .map((n) => n.id),
         );
-        if (selectedIds.size > 0) {
+        if (!opts?.restrictedLoad && selectedIds.size > 0) {
           nodes = nodes.map((n) => (selectedIds.has(n.id) ? { ...n, selected: true } : n));
         }
 
@@ -1248,7 +1322,21 @@ export const useGraphStore = create<GraphState>((set, get) => {
         nodes = looked.nodes;
         const routed = looked.edges;
 
+        if (opts?.restrictedLoad) {
+          clipboard = null;
+          lastEditorEdit = 0;
+          past = [];
+          future = [];
+          syncHistoryFlags();
+        } else if (get().sourceDraft !== null && get().code !== code) {
+          const now = Date.now();
+          if (now - lastEditorEdit > 900) record(get().code);
+          lastEditorEdit = now;
+        }
+        if (types) validatedProjectCode = code;
         set({
+          projectTypes: types,
+          sourceDraft: null,
           iconLibrary: carried,
           kind: parsed.kind,
           nodes,
@@ -1269,6 +1357,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
         persist(code, doc);
       } catch (err) {
         if (overtaken()) return;
+        if (opts?.restrictedLoad) throw err;
+        if (types) {
+          set({ parseError: err instanceof Error ? err.message : String(err) });
+          return;
+        }
         if (err instanceof UnsupportedDiagramError) {
           // Not an error from the user's point of view: the file is fine, we
           // just can't offer visual editing for it. Drop the stale graph so
@@ -1734,7 +1827,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       patchWaypointList(edgeId, () => []);
     },
 
-    addNode: (input, position) => {
+    addNode: (input, position, options) => {
       const { direction, kind, code, parseError, unsupported } = get();
       const custom = input.type === "custom";
       const type =
@@ -1787,8 +1880,12 @@ export const useGraphStore = create<GraphState>((set, get) => {
         case "custom":
           return; // A custom seed must have resolved to a native node above.
         case "shape":
+          if (options?.nodeId && get().nodes.some((n) => n.id === options.nodeId)) {
+            get().selectOnly(options.nodeId, "node");
+            return;
+          }
           node = {
-            id: freshId("n"),
+            id: options?.nodeId ?? freshId("n"),
             type: "shape",
             position,
             data: { label: "New node", shape: seed.shape, direction },
@@ -1967,13 +2064,16 @@ export const useGraphStore = create<GraphState>((set, get) => {
           data: { ...node.data, style: { outline: defaultNativeOutline(type) } },
         } as AnyNode;
       }
+      if (options?.label && (node.type === "shape" || node.type === "group")) {
+        node.data.label = options.label;
+      }
       node.selected = true;
       const metadataSource = type
         ? appendCustomNodes(code, [{ id: node.id, type: type.id, v: type.v, fields: {} }])
         : undefined;
       set({
         nodes: [...get().nodes.map((n) => ({ ...n, selected: false })), node],
-        ...(type ? { edges: get().edges.map((edge) => ({ ...edge, selected: false })) } : {}),
+        ...(type || options ? { edges: get().edges.map((edge) => ({ ...edge, selected: false })) } : {}),
       });
       regenerate({ metadataSource });
     },
@@ -2047,6 +2147,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     runAutoLayout: async (style = "auto") => {
+      if (get().sourceDraft !== null) return;
+      const revision = applySeq;
       const { nodes, edges, direction, kind } = get();
       // Arranging a large drawing takes seconds, and another document may be
       // opened meanwhile: the arrangement is for this one, and dropped if it
@@ -2071,7 +2173,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
           style,
           kind,
         );
-        if (loadedDoc !== doc) return;
+        if (loadedDoc !== doc || (get().projectTypes && revision !== applySeq)) return;
         // The old corners go. A corner is layout — the store patches it back
         // into the document through `repatchPositions` for that very reason —
         // and rearranging replaces the layout. Kept, they stay at the
@@ -2416,6 +2518,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
 
     pasteClipboard: () => {
       if (!clipboard || clipboard.nodes.length === 0) return;
+      if (get().projectTypes && clipboard.nodes.some((n) => n.id === "start" || n.id === "End")) return;
       const { kind } = get();
       const taken = new Set(get().nodes.map((n) => n.id));
       const idMap = new Map<string, string>();
@@ -2505,6 +2608,7 @@ export const useGraphStore = create<GraphState>((set, get) => {
       // selected subgraph. Start/end markers and class notes also lack
       // independent Mermaid IDs: do not silently duplicate only part of a pick.
       const originals = nodes.filter((n) => selected.has(n.id) || hasSelectedAncestor(n));
+      if (get().projectTypes && originals.some((n) => n.id === "start" || n.id === "End")) return false;
       if (kind === "sequence" || originals.some((n) => isStateMarker(n) || n.type === "note"))
         return false;
       const taken = new Set(byId.keys());
@@ -2988,7 +3092,8 @@ export const useGraphStore = create<GraphState>((set, get) => {
     },
 
     duplicateNode: (id) => {
-      const { nodes, kind } = get();
+      const { nodes, kind, code, projectTypes } = get();
+      if (projectTypes && (id === "start" || id === "End")) return;
       const node = nodes.find((n) => n.id === id);
       if (!node || isGroup(node) || isStateMarker(node)) return;
       const taken = new Set(nodes.map((n) => n.id));
@@ -3008,7 +3113,11 @@ export const useGraphStore = create<GraphState>((set, get) => {
         },
       };
       set({ nodes: [...nodes.map((n) => ({ ...n, selected: false })), copy] });
-      regenerate();
+      if (projectTypes) {
+        regenerate({ metadataSource: copyCustomNodes(code, code, new Map([[id, newId]])) });
+      } else {
+        regenerate();
+      }
     },
 
     removeFromGroup: (id) => {

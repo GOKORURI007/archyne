@@ -18,3 +18,5 @@ Opening a valid flowchart replaces the editable graph. An incomplete line typed 
 
 File conversion has its own acceptance step before this parse. [Import decision](import-preview.md)
 
+
+In a project iframe the editor keeps a draft next to the last accepted source. Typing schedules validation after 300 ms. A host read also triggers validation. Only the latest successful flowchart parse updates the canvas, preview and host source. Missing project schemas and surviving instance records are restored on source edits. Visual serialization carries the current non-graph Mermaid comment lines, including recipe annotations. [Project validation](../../src/restrictedProfile.ts) · [Iframe editing regression](../../tests/e2e-restricted-embed.mts)

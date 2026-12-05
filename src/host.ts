@@ -18,6 +18,11 @@ declare global {
   }
 }
 
+export function isRestrictedEmbed(): boolean {
+  const params = new URLSearchParams(location.search);
+  return params.get("embed") === "1" && params.get("restricted") === "1" && !inWebview();
+}
+
 /** True inside a VS Code webview, where the extension host is the peer. */
 export function inWebview(): boolean {
   return typeof window.acquireVsCodeApi === "function";
@@ -56,6 +61,7 @@ export function isEmbedded(): boolean {
 /**
  * True when the document belongs to the host, not to Archyne.
  *
+ * The project iframe hands edits back through the embed bridge.
  * In a VS Code webview the file is a `TextDocument` the editor owns: it holds
  * the dirty state, it decides when bytes reach the disk, and Ctrl+S is its
  * key. Archyne offering its own Save beside that is not a duplicate but a
@@ -69,5 +75,5 @@ export function isEmbedded(): boolean {
  * diagram in front of you stays — the host is saving the result either way.
  */
 export function hostOwnsFile(): boolean {
-  return inWebview();
+  return inWebview() || isRestrictedEmbed();
 }

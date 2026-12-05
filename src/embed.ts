@@ -1,5 +1,6 @@
 import { useGraphStore } from "./store";
 import { buildExport, DEFAULT_EXPORT_OPTIONS, type ExportOptions } from "./export";
+import { readRestrictedProfile, type RestrictedTool } from "./restrictedProfile";
 import { vscodeApi } from "./host";
 
 /**
@@ -136,27 +137,66 @@ function transport(): Transport | null {
   };
 }
 
-export function initEmbedBridge(): void {
+export function initEmbedBridge(setRestrictedTools?: (tools: RestrictedTool[] | null) => void) {
   const host = transport();
   if (!host) return;
-  const post = host.post;
+  let active = true;
+  let generation = 0;
+  let restrictedReady = false;
+  const post = (message: Record<string, unknown>) => {
+    if (active) host.post(message);
+  };
 
-  window.addEventListener("message", (e: MessageEvent) => {
+  const receive = (e: MessageEvent) => {
     if (!host.accepts(e)) return;
-    const msg = e.data as { type?: unknown; code?: unknown; options?: unknown };
+    const msg = e.data as {
+      type?: unknown;
+      code?: unknown;
+      options?: unknown;
+      profile?: unknown;
+    };
     if (!msg || typeof msg.type !== "string") return;
     const s = useGraphStore.getState();
+    const receivedGeneration = generation;
     void (async () => {
       try {
         switch (msg.type) {
           case "load":
+            if (setRestrictedTools) {
+              const current = ++generation;
+              clearTimeout(timer);
+              restrictedReady = false;
+              s.beginProjectLoad();
+              setRestrictedTools(null);
+              if (typeof msg.code !== "string") throw new Error("Expected Mermaid source.");
+              const profile = readRestrictedProfile(msg.profile);
+              try {
+                await s.applyCode(msg.code, { restrictedLoad: profile.types });
+              } catch (error) {
+                if (current === generation) throw error;
+                return;
+              }
+              if (!active || generation !== current) return;
+              restrictedReady = true;
+              setRestrictedTools(profile.palette);
+              post({ type: "loaded", restricted: true });
+              break;
+            }
             await s.applyCode(String(msg.code ?? ""), { record: true });
             post({ type: "loaded" });
             break;
           case "getCode":
-            post({ type: "code", code: s.code });
+            if (setRestrictedTools && !restrictedReady)
+              throw new Error("No restricted flowchart loaded.");
+            {
+              const current = generation;
+              const code = setRestrictedTools ? await s.readProjectCode() : s.code;
+              if (current === generation) post({ type: "code", code });
+            }
             break;
           case "export": {
+            if (setRestrictedTools)
+              throw new Error("Export is unavailable in restricted mode.");
             const opts = {
               ...DEFAULT_EXPORT_OPTIONS,
               ...((msg.options as Partial<ExportOptions>) ?? {}),
@@ -171,20 +211,41 @@ export function initEmbedBridge(): void {
           }
         }
       } catch (err) {
+        if (setRestrictedTools && msg.type !== "load" && receivedGeneration !== generation)
+          return;
         post({ type: "error", message: err instanceof Error ? err.message : String(err) });
       }
     })();
-  });
+  };
 
   // Push edits to the host, debounced.
   let last = useGraphStore.getState().code;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  useGraphStore.subscribe((state) => {
+  const unsubscribe = useGraphStore.subscribe((state) => {
     if (state.code === last) return;
     last = state.code;
     clearTimeout(timer);
-    timer = setTimeout(() => post({ type: "change", code: last }), 300);
+    if (setRestrictedTools && !restrictedReady) return;
+    const current = generation;
+    timer = setTimeout(async () => {
+      if (!setRestrictedTools) return post({ type: "change", code: last });
+      try {
+        const code = await state.readProjectCode();
+        if (current === generation && code === useGraphStore.getState().code)
+          post({ type: "change", code });
+      } catch {
+        // The source editor keeps the draft visible. An explicit getCode
+        // reports the validation error to a host trying to apply it.
+      }
+    }, 300);
   });
 
+  window.addEventListener("message", receive);
   post({ type: "ready" });
+  return () => {
+    active = false;
+    clearTimeout(timer);
+    unsubscribe();
+    window.removeEventListener("message", receive);
+  };
 }

@@ -41,7 +41,10 @@ const KINDS: DiagramKind[] = [
   "requirement",
 ];
 
-export function Toolbar() {
+export function Toolbar({
+  restricted = false,
+  drafting = false,
+}: { restricted?: boolean; drafting?: boolean } = {}) {
   const direction = useGraphStore((s) => s.direction);
   const kind = useGraphStore((s) => s.kind);
   const unsupported = useGraphStore((s) => s.unsupported);
@@ -204,7 +207,7 @@ export function Toolbar() {
   );
 
   return (
-    <header className="toolbar">
+    <header className="toolbar" inert={drafting}>
       {/* Identity and document state — what you are looking at. */}
       <div className="tb-group tb-identity">
         {/* A wordmark, not a control. It used to open the About dialog, which
@@ -265,7 +268,7 @@ export function Toolbar() {
         </button>
         {!narrow && directionSelect}
         {!narrow && arrangementSelect}
-        {!narrow && !unsupported && (
+        {(!narrow || restricted) && !unsupported && (
           <button type="button" onClick={runCurrentArrangement} disabled={cannotArrange}>
             {t("toolbar.autoLayout")}
           </button>
@@ -275,7 +278,7 @@ export function Toolbar() {
       {/* The document itself. */}
       <div className="tb-group">
         {!narrow && !hosted && newDiagramSelect}
-        {!narrow && (
+        {!restricted && !narrow && (
           <>
             <button onClick={() => setShowTemplates(true)}>{t("tpl.open")}</button>
             {!hosted && (
@@ -302,11 +305,17 @@ export function Toolbar() {
               is what this menu is for. */}
           {narrow && (
             <>
-              <MenuItem onSelect={() => setShowTemplates(true)}>{t("tpl.open")}</MenuItem>
+              {!restricted && (
+                <MenuItem onSelect={() => setShowTemplates(true)}>{t("tpl.open")}</MenuItem>
+              )}
               {!hosted && (
                 <MenuItem onSelect={() => void open("open")()}>{t("toolbar.open")}</MenuItem>
               )}
-              <MenuItem onSelect={() => void open("import")()}>{t("toolbar.import")}</MenuItem>
+              {!restricted && (
+                <MenuItem onSelect={() => void open("import")()}>
+                  {t("toolbar.import")}
+                </MenuItem>
+              )}
               {!hosted && <MenuItem onSelect={runSave(saveFile)}>{t("toolbar.save")}</MenuItem>}
               {directionSelect && (
                 <label className="menu-field">
@@ -334,7 +343,7 @@ export function Toolbar() {
               <div className="menu-separator" />
             </>
           )}
-          {!narrow && (
+          {!restricted && !narrow && (
             <MenuItem onSelect={() => void open("import")()}>{t("toolbar.import")}</MenuItem>
           )}
           {!hosted && <MenuItem onSelect={runSave(saveAsFile)}>{t("toolbar.saveAs")}</MenuItem>}
@@ -353,7 +362,7 @@ export function Toolbar() {
           <MenuItem onSelect={() => void copy()}>
             {copied ? t("toolbar.copied") : t("toolbar.copyCode")}
           </MenuItem>
-          <MenuItem onSelect={openAi}>{t("ai.tab")}</MenuItem>
+          {!restricted && <MenuItem onSelect={openAi}>{t("ai.tab")}</MenuItem>}
           <div className="menu-separator" />
           <label className="menu-field">
             {t("prefs.singleKeys")}
@@ -397,21 +406,25 @@ export function Toolbar() {
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
       {showTemplates && <TemplateDialog onClose={() => setShowTemplates(false)} />}
-      <PendingImport />
-      <input
-        ref={fileRef}
-        type="file"
-        accept={pickMode === "import" ? IMPORT_ACCEPT : MERMAID_ACCEPT}
-        hidden
-        onChange={async (e) => {
-          const file = e.target.files?.[0];
-          // Same placement as the picker: beside your work, not on top of it.
-          // Read through `readPicked` so a binary drawing arrives as bytes
-          // rather than as UTF-8 that has destroyed it.
-          if (file) await openContentHere(file.name, await readPicked(file));
-          e.target.value = "";
-        }}
-      />
+      {!restricted && (
+        <>
+          <PendingImport />
+          <input
+            ref={fileRef}
+            type="file"
+            accept={pickMode === "import" ? IMPORT_ACCEPT : MERMAID_ACCEPT}
+            hidden
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              // Same placement as the picker: beside your work, not on top of it.
+              // Read through `readPicked` so a binary drawing arrives as bytes
+              // rather than as UTF-8 that has destroyed it.
+              if (file) await openContentHere(file.name, await readPicked(file));
+              e.target.value = "";
+            }}
+          />
+        </>
+      )}
     </header>
   );
 }

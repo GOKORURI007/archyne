@@ -56,7 +56,9 @@ export function ContextMenu({
   menu,
   onClose,
   onCropImage,
+  restricted = false,
 }: {
+  restricted?: boolean;
   menu: MenuState;
   onClose: () => void;
   /** Open the crop dialog for this node's picture. */
@@ -215,16 +217,21 @@ export function ContextMenu({
       action: run(() => s.deleteElement(id, "edge")),
     });
   } else {
-    items.push(
-      {
+    if (!restricted)
+      items.push({
         label: t("menu.addNodeHere"),
         action: run(() =>
           s.addNode(DEFAULT_SEED[s.kind], screenToFlowPosition({ x: menu.x, y: menu.y })),
         ),
-      },
+      });
+    items.push(
       {
         label: t("menu.paste"),
-        action: run(() => void pasteFromMenu(screenToFlowPosition({ x: menu.x, y: menu.y }))),
+        action: run(() =>
+          restricted
+            ? s.pasteClipboard()
+            : void pasteFromMenu(screenToFlowPosition({ x: menu.x, y: menu.y })),
+        ),
       },
       ...copyItems,
       { label: t("menu.autoLayout"), action: run(() => void s.runAutoLayout()) },

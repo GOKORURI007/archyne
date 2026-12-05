@@ -288,7 +288,7 @@ function StyleRow({
   );
 }
 
-function NodeFields({ node }: { node: AnyNode }) {
+function NodeFields({ node, restricted }: { node: AnyNode; restricted: boolean }) {
   const t = useT();
   const updateNodeData = useGraphStore((s) => s.updateNodeData);
   const setNodeStyle = useGraphStore((s) => s.setNodeStyle);
@@ -321,20 +321,22 @@ function NodeFields({ node }: { node: AnyNode }) {
               }}
             />
           </label>
-          <label>
-            {t("insp.shape")}
-            <select
-              value={node.data.shape}
-              aria-label={t("insp.shape")}
-              onChange={(e) => updateNodeData(node.id, { shape: e.target.value as Shape })}
-            >
-              {SHAPES.map((s) => (
-                <option key={s} value={s}>
-                  {SHAPE_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!restricted && (
+            <label>
+              {t("insp.shape")}
+              <select
+                value={node.data.shape}
+                aria-label={t("insp.shape")}
+                onChange={(e) => updateNodeData(node.id, { shape: e.target.value as Shape })}
+              >
+                {SHAPES.map((s) => (
+                  <option key={s} value={s}>
+                    {SHAPE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <StyleRow nodes={[node]} />
           <label>
             CSS classes (classDef names, space-separated)
@@ -347,7 +349,7 @@ function NodeFields({ node }: { node: AnyNode }) {
               }
             />
           </label>
-          <NodeImage node={node} />
+          {!restricted && <NodeImage node={node} />}
           <NodeSize node={node} />
         </>
       );
@@ -721,25 +723,29 @@ function NodeFields({ node }: { node: AnyNode }) {
           {/* A container may carry an icon exactly as a service does — it is
               in mermaid's syntax already — and the field was simply missing
               here, so the only way to set one was to type it in the source. */}
-          <label>
-            {t("insp.icon")}
-            <input
-              key={`gi-${node.id}-${node.data.icon ?? ""}`}
-              defaultValue={node.data.icon ?? ""}
-              onBlur={(e) => {
-                const icon = e.target.value.trim();
-                if (icon) useIconPrefs.getState().recordRecent(icon);
-                updateNodeData(node.id, { icon });
-              }}
-            />
-          </label>
-          <div className="icon-actions">
-            <IconField
-              value={node.data.icon}
-              onChange={(icon) => updateNodeData(node.id, { icon })}
-            />
-            <ImportIcon nodeId={node.id} />
-          </div>
+          {!restricted && (
+            <>
+              <label>
+                {t("insp.icon")}
+                <input
+                  key={`gi-${node.id}-${node.data.icon ?? ""}`}
+                  defaultValue={node.data.icon ?? ""}
+                  onBlur={(e) => {
+                    const icon = e.target.value.trim();
+                    if (icon) useIconPrefs.getState().recordRecent(icon);
+                    updateNodeData(node.id, { icon });
+                  }}
+                />
+              </label>
+              <div className="icon-actions">
+                <IconField
+                  value={node.data.icon}
+                  onChange={(icon) => updateNodeData(node.id, { icon })}
+                />
+                <ImportIcon nodeId={node.id} />
+              </div>
+            </>
+          )}
           <label>
             {t("insp.look")}
             <select
@@ -1273,7 +1279,10 @@ function EdgeFields({ edge }: { edge: FlowEdge }) {
   );
 }
 
-export function Inspector() {
+export function Inspector({
+  restricted = false,
+  drafting = false,
+}: { restricted?: boolean; drafting?: boolean } = {}) {
   const t = useT();
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
@@ -1286,6 +1295,7 @@ export function Inspector() {
   // whichever happened to be first, which is misleading — editing them
   // silently affected one node out of five. Arranging the selection is the
   // thing that actually applies to all of them.
+  if (drafting) return null;
   if (selectedCount > 1) {
     return (
       <section className="inspector">
@@ -1305,7 +1315,7 @@ export function Inspector() {
             ? t("insp.groupTitle", { id: node.id })
             : t("insp.nodeTitle", { id: node.id })}
         </div>
-        <NodeFields node={node} />
+        <NodeFields node={node} restricted={restricted} />
       </section>
     );
   }

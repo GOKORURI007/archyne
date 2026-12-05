@@ -97,7 +97,7 @@ function messageFor(mode: Mode) {
 }
 
 /** One command at a time. Previews never mutate the diagram or use the clipboard. */
-export function useCadenceCanvas() {
+export function useCadenceCanvas(restricted = false) {
   const root = useRef<HTMLElement>(null);
   const { screenToFlowPosition, flowToScreenPosition, fitView } = useReactFlow<
     AnyNode,
@@ -278,6 +278,7 @@ export function useCadenceCanvas() {
       if (old) change(undefined);
       return; // existing select/hand shortcuts keep ownership of these letters
     }
+    if (restricted && (key === "i" || useGraphStore.getState().sourceDraft !== null)) return;
     if (!singleKeyShortcutsEnabled() || event.repeat || !"iwqfcmr".split("").includes(key))
       return;
     // When UI outside the canvas has focus, that control (and its native

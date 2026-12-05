@@ -28,7 +28,7 @@ flowchart LR
 | F04 | [Workspace restore](workspace.md) · [External changes](disk-updates.md) | [Workspace](../../src/workspace.ts) · [Watcher](../../src/diskWatch.ts) | [Restore and switching](../../src/workspace.test.ts) · [Conflict handling](../../src/diskWatch.test.ts) |
 | F05 | [Export renderer](export-render.md) | [Export builder](../../src/export.ts) | [Browser export scenarios](../../tests/e2e-export.mts) |
 | F06 | [Generated edit validation](ai-generation.md) | [Generation loop](../../src/ai/generate.ts) | [Document and turn lifecycle assertions](../../src/ai/aiSlice.test.ts) |
-| F07 | [Host integrations](host-integrations.md) | [Iframe protocol](../../src/embed.ts) · [MCP server](../../mcp/server.ts) · [Desktop preload](../../desktop/preload.cjs) | [Iframe origin checks](../../src/embed.test.ts) · [Hosted editor](../../src/components/hosted.test.tsx) · [MCP smoke scenarios](../../mcp/smoke.ts) |
+| F07 | [Host integrations](host-integrations.md) | [Iframe protocol](../../src/embed.ts) · [MCP server](../../mcp/server.ts) · [Desktop preload](../../desktop/preload.cjs) | [Restricted iframe round-trip](../../tests/e2e-restricted-embed.mts) · [Iframe origin checks](../../src/embed.test.ts) · [Hosted editor](../../src/components/hosted.test.tsx) · [MCP smoke scenarios](../../mcp/smoke.ts) |
 
 For F03, follow the [manual waypoint decision](waypoints.md) from [pointer handling](../../src/components/RoutedEdge.tsx) to the [round-trip assertions](../../src/model/waypoints.test.ts). For F04, follow the [Save decision](file-save.md) through the [file store](../../src/files.ts) to its [save destination assertions](../../src/files.test.ts).
 

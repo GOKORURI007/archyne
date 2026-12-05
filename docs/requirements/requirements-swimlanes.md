@@ -116,6 +116,12 @@ sequenceDiagram
         E-->>H: Apply edited block to text document
     else Embedded iframe
         H->>E: Load code from allowed parent
+        opt Restricted flowchart
+            H->>E: Supply five tools and typed node schemas with source
+            E-->>H: Confirm restricted load
+            A->>E: Edit source or canvas, preview and arrange
+            H->>E: Read latest validated recipe source
+        end
         E-->>H: Send changed code for host persistence
     end
 ```

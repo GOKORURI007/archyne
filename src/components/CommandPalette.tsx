@@ -7,6 +7,7 @@ import {
   useGraphStore,
   type AlignEdge,
 } from "../store";
+import { isRestrictedEmbed } from "../host";
 import { useFileStore } from "../files";
 import { createDoc, documentList, openFileHere, switchTo } from "../documents";
 import { useThemeStore } from "../theme";
@@ -241,7 +242,14 @@ function buildCommands(t: Translate, nodes: AnyNode[], close: () => void): Comma
     });
   }
 
-  return commands;
+  return isRestrictedEmbed()
+    ? commands.filter(
+        ({ id, group }) =>
+          !["open", "save", "saveAs"].includes(id) &&
+          group !== "palette.groupNew" &&
+          !id.startsWith("doc-"),
+      )
+    : commands;
 }
 
 /**

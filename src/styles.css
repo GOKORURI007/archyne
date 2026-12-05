@@ -106,6 +106,14 @@ body,
   overflow: clip;
 }
 
+.restricted-properties {
+  padding: 8px 12px;
+  max-height: 35%;
+  overflow: auto;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
 /* ---------- toolbar ----------
 
    Controls are grouped and the less-used ones live behind a "⋯" menu. As one
@@ -5682,4 +5690,80 @@ body.resizing-side {
 }
 .canvas-wrap[data-cadence-mode]:not(.panning) .react-flow__pane {
   cursor: crosshair;
+}
+
+.restricted-properties {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  max-height: min(35%, 15rem);
+  overscroll-behavior-y: contain;
+}
+
+.restricted-properties fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.restricted-properties label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.restricted-properties :is(input:not([type="checkbox"]), textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.restricted-properties textarea {
+  resize: vertical;
+}
+
+.restricted-properties > button {
+  justify-self: start;
+}
+
+.project-preset .drawer-toggle {
+  display: none;
+}
+
+.project-tools {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .project-preset .main .side {
+    position: static;
+    width: min(42%, var(--side-w, 380px));
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 580px) {
+  .project-preset .main {
+    flex-direction: column;
+  }
+
+  .project-preset .main .side {
+    width: 100%;
+    height: 45%;
+  }
+
+  .project-preset .canvas-column {
+    min-height: 0;
+  }
 }

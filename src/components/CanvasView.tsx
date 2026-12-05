@@ -109,7 +109,7 @@ function nodeIdAt(event: MouseEvent | TouchEvent): string | undefined {
   return el?.closest<HTMLElement>(".react-flow__node")?.dataset.id;
 }
 
-export function CanvasView() {
+export function CanvasView({ restricted = false }: { restricted?: boolean } = {}) {
   const nodes = useGraphStore((s) => s.nodes);
   const edges = useGraphStore((s) => s.edges);
   const kind = useGraphStore((s) => s.kind);
@@ -154,7 +154,12 @@ export function CanvasView() {
     const onPaste = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable) return;
-      if (el.closest?.(".modal") || useGraphStore.getState().unsupported) return;
+      if (
+        el.closest?.(".modal") ||
+        useGraphStore.getState().unsupported ||
+        useGraphStore.getState().sourceDraft !== null
+      )
+        return;
       const view = document.querySelector(".canvas-wrap")?.getBoundingClientRect();
       if (!view) return;
       e.preventDefault();
@@ -166,7 +171,7 @@ export function CanvasView() {
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, [screenToFlowPosition]);
-  const cadence = useCadenceCanvas();
+  const cadence = useCadenceCanvas(restricted);
   /**
    * Whether a connection is being dragged, so the canvas can show every
    * node's connection points while it is.
@@ -314,13 +319,13 @@ export function CanvasView() {
           dragGuides.settle(dragged);
           onNodeDragStop(node);
         }}
-        onDrop={onDrop}
+        onDrop={restricted ? (e) => e.preventDefault() : onDrop}
         onDragOver={(e) => {
           e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
+          e.dataTransfer.dropEffect = restricted ? "none" : "move";
         }}
         onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).classList.contains("react-flow__pane")) {
+          if (!restricted && (e.target as HTMLElement).classList.contains("react-flow__pane")) {
             addNode(DEFAULT_SEED[kind], screenToFlowPosition({ x: e.clientX, y: e.clientY }));
           }
         }}
@@ -438,7 +443,12 @@ export function CanvasView() {
         <div className="cadence-mode-hint">{cadence.message}</div>
       )}
       {menu && (
-        <ContextMenu menu={menu} onClose={() => setMenu(null)} onCropImage={setCropping} />
+        <ContextMenu
+          restricted={restricted}
+          menu={menu}
+          onClose={() => setMenu(null)}
+          onCropImage={setCropping}
+        />
       )}
       {cropping && <CropDialog nodeId={cropping} onClose={() => setCropping(null)} />}
 

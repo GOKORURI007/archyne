@@ -72,8 +72,9 @@ function EditorBar() {
   );
 }
 
-export function CodePanel() {
+export function CodePanel({ restricted = false }: { restricted?: boolean } = {}) {
   const code = useGraphStore((s) => s.code);
+  const draft = useGraphStore((s) => s.sourceDraft);
   const parseError = useGraphStore((s) => s.parseError);
   const warning = useGraphStore((s) => s.warning);
   const aiOpen = useGraphStore((s) => s.aiOpen);
@@ -89,7 +90,7 @@ export function CodePanel() {
   const [seenAiOpen, setSeenAiOpen] = useState(aiOpen);
   if (aiOpen !== seenAiOpen) {
     setSeenAiOpen(aiOpen);
-    if (aiOpen) setTab("generate");
+    if (!restricted && aiOpen) setTab("generate");
   }
 
   return (
@@ -125,21 +126,23 @@ export function CodePanel() {
         >
           {t("panel.tabOutline")}
         </button>
-        <button
-          className={tab === "generate" ? "tab active" : "tab"}
-          role="tab"
-          id="tab-generate"
-          aria-selected={tab === "generate"}
-          aria-controls="panel-generate"
-          onClick={() => setTab("generate")}
-        >
-          {t("ai.tab")}
-        </button>
+        {!restricted && (
+          <button
+            className={tab === "generate" ? "tab active" : "tab"}
+            role="tab"
+            id="tab-generate"
+            aria-selected={tab === "generate"}
+            aria-controls="panel-generate"
+            onClick={() => setTab("generate")}
+          >
+            {t("ai.tab")}
+          </button>
+        )}
       </div>
       {tab === "code" ? (
         <div id="panel-code" role="tabpanel" aria-labelledby="tab-code" className="tabpanel">
           <EditorBar />
-          <CodeEditor value={code} onChange={setCodeFromEditor} />
+          <CodeEditor value={draft ?? code} onChange={setCodeFromEditor} />
           {/* Not a live region: these are only rendered on the code tab, so
               announcing from here would go silent whenever the user is on
               Preview or working on the canvas. `StatusAnnouncer` in App.tsx
@@ -187,6 +190,7 @@ export function CodePanel() {
               <span aria-hidden="true">⤢</span> {t("panel.expand")}
             </button>
           </div>
+          {draft !== null && parseError && <div className="parse-error">{parseError}</div>}
           <MermaidPreview code={code} className="preview" />
         </div>
       )}
